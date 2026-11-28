@@ -9,10 +9,11 @@ import {
   Alert,
   Platform,
 } from "react-native";
-import { User, ShieldAlert, Check, CheckCircle2, Lock, KeyRound } from "lucide-react-native";
+import { User, ShieldAlert, Check, CheckCircle2, Lock, KeyRound, Smartphone, ShieldCheck } from "lucide-react-native";
 import { THEME } from "../constants/theme";
 import { StorageService } from "../services/storage";
 import { ApiService } from "../services/api";
+import { TelephonyService, SimCardInfo, OfficeSimPreference } from "../services/telephony";
 import { AppSettings, WEGROW_STAFF_MEMBERS } from "../types";
 
 export const SettingsScreen: React.FC = () => {
@@ -21,6 +22,8 @@ export const SettingsScreen: React.FC = () => {
   const [currentPin, setCurrentPin] = useState("1234");
   const [localRecording, setLocalRecording] = useState(true);
   const [pendingCount, setPendingCount] = useState(0);
+  const [availableSims, setAvailableSims] = useState<SimCardInfo[]>([]);
+  const [selectedOfficeSim, setSelectedOfficeSim] = useState<OfficeSimPreference | null>(null);
 
   useEffect(() => {
     (async () => {
@@ -36,8 +39,28 @@ export const SettingsScreen: React.FC = () => {
       if (passwords[staff]) {
         setCurrentPin(passwords[staff]);
       }
+
+      // Load Dual-SIM Cards & Office SIM preference
+      try {
+        const office = await TelephonyService.getOfficeSim();
+        setSelectedOfficeSim(office);
+        const sims = await TelephonyService.getAvailableSimCards();
+        setAvailableSims(sims);
+      } catch {}
     })();
   }, []);
+
+  const handleSelectOfficeSim = async (sim: SimCardInfo) => {
+    const success = await TelephonyService.setOfficeSim(sim);
+    if (success) {
+      const office = await TelephonyService.getOfficeSim();
+      setSelectedOfficeSim(office);
+      Alert.alert(
+        "Office SIM Activated ✓",
+        `${sim.displayName || sim.carrierName} (SIM ${sim.slotIndex + 1}) is now set as your Office SIM.\n\nAll candidate calls will strictly route through this SIM. Your personal SIM is 100% protected.`
+      );
+    }
+  };
 
   const handleSave = async () => {
     const current = await StorageService.getSettings();
@@ -160,6 +183,98 @@ export const SettingsScreen: React.FC = () => {
         <Text style={styles.helpText}>
           Personal PIN required when logging in or punching in on this device. (Default: 1234).
         </Text>
+      </View>
+
+      {/* Office SIM Card Selection (Dual-SIM Privacy Protection) */}
+      <View style={styles.card}>
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            <Smartphone size={16} color="#2563EB" />
+            <Text style={styles.label}>OFFICE SIM CARD (DUAL-SIM CALLING)</Text>
+          </View>
+          {selectedOfficeSim?.isConfigured && (
+            <View style={{ backgroundColor: "#DCFCE7", paddingHorizontal: 8, paddingVertical: 3, borderRadius: 12 }}>
+              <Text style={{ fontSize: 10, fontWeight: "800", color: "#15803D" }}>ACTIVE</Text>
+            </View>
+          )}
+        </View>
+
+        <Text style={{ fontSize: 12, color: "#475569", marginBottom: 12, lineHeight: 18 }}>
+          Select which SIM is your <Text style={{ fontWeight: "700", color: "#0F172A" }}>Office SIM</Text>. All candidate calls will strictly route through this SIM. Your personal SIM calls will be completely ignored for 100% privacy.
+        </Text>
+
+        {availableSims.length > 0 ? (
+          <View style={{ gap: 8, marginBottom: 10 }}>
+            {availableSims.map((sim) => {
+              const isSelected =
+                selectedOfficeSim?.isConfigured &&
+                (selectedOfficeSim.slotIndex === sim.slotIndex ||
+                  (selectedOfficeSim.subscriptionId === sim.subscriptionId && sim.subscriptionId !== -1));
+              return (
+                <TouchableOpacity
+                  key={`${sim.slotIndex}-${sim.subscriptionId}`}
+                  style={{
+                    padding: 12,
+                    borderRadius: 12,
+                    borderWidth: 2,
+                    borderColor: isSelected ? "#2563EB" : "#E2E8F0",
+                    backgroundColor: isSelected ? "#EFF6FF" : "#F8FAFC",
+                    flexDirection: "row",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                  }}
+                  onPress={() => handleSelectOfficeSim(sim)}
+                  activeOpacity={0.7}
+                >
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+                    <View
+                      style={{
+                        width: 36,
+                        height: 36,
+                        borderRadius: 18,
+                        backgroundColor: isSelected ? "#2563EB" : "#CBD5E1",
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}
+                    >
+                      <Text style={{ color: "#FFFFFF", fontWeight: "800", fontSize: 13 }}>
+                        {sim.slotIndex + 1}
+                      </Text>
+                    </View>
+                    <View>
+                      <Text style={{ fontSize: 14, fontWeight: "700", color: "#0F172A" }}>
+                        SIM {sim.slotIndex + 1}: {sim.carrierName || sim.displayName}
+                      </Text>
+                      <Text style={{ fontSize: 11, color: isSelected ? "#2563EB" : "#64748B", fontWeight: isSelected ? "700" : "500" }}>
+                        {isSelected ? "✓ Official Calling SIM (Active)" : "Tap to set as Office SIM"}
+                      </Text>
+                    </View>
+                  </View>
+                  {isSelected ? (
+                    <View style={{ backgroundColor: "#2563EB", padding: 6, borderRadius: 20 }}>
+                      <Check size={14} color="#FFFFFF" strokeWidth={3} />
+                    </View>
+                  ) : (
+                    <Text style={{ fontSize: 12, fontWeight: "700", color: "#2563EB" }}>Select</Text>
+                  )}
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        ) : (
+          <View style={{ padding: 12, backgroundColor: "#F1F5F9", borderRadius: 10, marginBottom: 8 }}>
+            <Text style={{ fontSize: 12, color: "#64748B", textAlign: "center" }}>
+              Single SIM detected or Phone permission needed to detect SIM slots.
+            </Text>
+          </View>
+        )}
+
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 }}>
+          <ShieldCheck size={14} color="#16A34A" />
+          <Text style={{ fontSize: 11, color: "#16A34A", fontWeight: "600" }}>
+            Personal SIM Guarantee: Your personal calls are never dialed, monitored, or logged.
+          </Text>
+        </View>
       </View>
 
       {/* Safety Guard Status */}

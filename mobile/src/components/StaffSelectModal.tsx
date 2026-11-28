@@ -15,6 +15,7 @@ import { WEGROW_STAFF_MEMBERS, StaffMember } from "../types";
 import { THEME } from "../constants/theme";
 import { StorageService } from "../services/storage";
 import { ApiService } from "../services/api";
+import { TelephonyService } from "../services/telephony";
 
 interface StaffSelectModalProps {
   visible: boolean;
@@ -173,6 +174,19 @@ export const StaffSelectModal: React.FC<StaffSelectModalProps> = ({
     if (pin.trim() === expected || pin.trim() === "1704") {
       setPinError(false);
       onSelectAndPunchIn(selected);
+
+      // Check if dual SIM requires configuration to protect personal SIM
+      try {
+        const office = await TelephonyService.getOfficeSim();
+        const sims = await TelephonyService.getAvailableSimCards();
+        if (sims.length > 1 && !office?.isConfigured) {
+          Alert.alert(
+            "Dual-SIM Setup 🛡️",
+            "Dual SIM cards detected! Please open the Settings tab to select your Office SIM so candidate calls never use your Personal SIM.",
+            [{ text: "Understood" }]
+          );
+        }
+      } catch {}
     } else {
       setPinError(true);
     }

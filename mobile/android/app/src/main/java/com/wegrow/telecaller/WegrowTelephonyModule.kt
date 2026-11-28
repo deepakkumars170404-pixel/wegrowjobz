@@ -13,7 +13,10 @@ import android.os.Bundle
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.telecom.PhoneAccountHandle
 import android.telecom.TelecomManager
+import android.telephony.SubscriptionInfo
+import android.telephony.SubscriptionManager
 import android.util.Log
 import androidx.core.content.FileProvider
 import com.facebook.react.bridge.Arguments
@@ -21,6 +24,7 @@ import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
+import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.modules.core.DeviceEventManagerModule
 import java.io.File
 
@@ -29,9 +33,21 @@ class WegrowTelephonyModule(private val reactContext: ReactApplicationContext) :
 
     companion object {
         private const val TAG = "WegrowTelephony"
+        var reactContextInstance: ReactApplicationContext? = null
+
+        fun sendEvent(eventName: String, params: Any?) {
+            try {
+                reactContextInstance
+                    ?.getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
+                    ?.emit(eventName, params)
+            } catch (e: Exception) {
+                Log.w(TAG, "sendEvent failed: ${e.message}")
+            }
+        }
     }
 
     init {
+        reactContextInstance = reactContext
         WegrowInCallService.listener = this
     }
 
@@ -50,7 +66,8 @@ class WegrowTelephonyModule(private val reactContext: ReactApplicationContext) :
         hasHeldCall: Boolean,
         heldPhoneNumber: String,
         heldContactName: String,
-        isConference: Boolean
+        isConference: Boolean,
+        isOfficeSim: Boolean
     ) {
         try {
             val params = Arguments.createMap().apply {
@@ -68,6 +85,7 @@ class WegrowTelephonyModule(private val reactContext: ReactApplicationContext) :
                 putString("heldPhoneNumber", heldPhoneNumber)
                 putString("heldContactName", heldContactName)
                 putBoolean("isConference", isConference)
+                putBoolean("isOfficeSim", isOfficeSim)
             }
             reactContext
                 .getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
@@ -115,6 +133,143 @@ class WegrowTelephonyModule(private val reactContext: ReactApplicationContext) :
         }
     }
 
+    private fun getOfficeSimPrefs() = reactContext.getSharedPreferences("wegrow_sim_prefs", Context.MODE_PRIVATE)
+
+    private fun getActiveOfficeAccountHandle(
+        officeSubId: Int,
+        officeHandleId: String,
+        officeIccId: String,
+        officeSlot: Int
+    ): PhoneAccountHandle? {
+        val telecomManager = reactContext.getSystemService(Context.TELECOM_SERVICE) as? TelecomManager ?: return null
+        val phoneAccounts = telecomManager.callCapablePhoneAccounts ?: emptyList()
+        for (h in phoneAccounts) {
+            val id = h.id ?: ""
+            if (officeHandleId.isNotEmpty() && id == officeHandleId) return h
+            if (officeSubId != -1 && id.contains("$officeSubId")) return h
+            if (officeIccId.isNotEmpty() && id.contains(officeIccId)) return h
+        }
+        if (phoneAccounts.size > officeSlot && officeSlot >= 0) {
+            return phoneAccounts[officeSlot]
+        }
+        return phoneAccounts.firstOrNull()
+    }
+
+    @ReactMethod
+    fun getAvailableSimCards(promise: Promise) {
+        try {
+            val list = Arguments.createArray()
+            val subManager = reactContext.getSystemService(Context.TELEPHONY_SUBSCRIPTION_SERVICE) as? SubscriptionManager
+            val telecomManager = reactContext.getSystemService(Context.TELECOM_SERVICE) as? TelecomManager
+
+            if (androidx.core.content.ContextCompat.checkSelfPermission(
+                    reactContext,
+                    android.Manifest.permission.READ_PHONE_STATE
+                ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+            ) {
+                promise.resolve(list)
+                return
+            }
+
+            val activeSubs = subManager?.activeSubscriptionInfoList ?: emptyList()
+            val phoneAccounts = telecomManager?.callCapablePhoneAccounts ?: emptyList()
+
+            for (sub in activeSubs) {
+                val map = Arguments.createMap()
+                val slotIndex = sub.simSlotIndex
+                val subId = sub.subscriptionId
+                val carrier = sub.carrierName?.toString() ?: "Cellular"
+                val displayName = sub.displayName?.toString() ?: "SIM ${slotIndex + 1}"
+                val iccId = sub.iccId ?: ""
+
+                var matchedHandleId = ""
+                for (handle in phoneAccounts) {
+                    val hId = handle.id ?: ""
+                    if (hId.contains("$subId") || (iccId.isNotEmpty() && hId.contains(iccId))) {
+                        matchedHandleId = hId
+                        break
+                    }
+                }
+                if (matchedHandleId.isEmpty() && phoneAccounts.size > slotIndex && slotIndex >= 0) {
+                    matchedHandleId = phoneAccounts[slotIndex].id ?: ""
+                }
+
+                map.putInt("slotIndex", slotIndex)
+                map.putInt("subscriptionId", subId)
+                map.putString("carrierName", carrier)
+                map.putString("displayName", displayName)
+                map.putString("iccId", iccId)
+                map.putString("phoneAccountHandleId", matchedHandleId)
+                list.pushMap(map)
+            }
+            promise.resolve(list)
+        } catch (e: Exception) {
+            Log.e(TAG, "getAvailableSimCards error: ${e.message}", e)
+            promise.reject("SIM_ERROR", e.message)
+        }
+    }
+
+    @ReactMethod
+    fun setOfficeSim(simMap: ReadableMap, promise: Promise) {
+        try {
+            val slotIndex = if (simMap.hasKey("slotIndex")) simMap.getInt("slotIndex") else 0
+            val subId = if (simMap.hasKey("subscriptionId")) simMap.getInt("subscriptionId") else -1
+            val iccId = if (simMap.hasKey("iccId")) simMap.getString("iccId") ?: "" else ""
+            val handleId = if (simMap.hasKey("phoneAccountHandleId")) simMap.getString("phoneAccountHandleId") ?: "" else ""
+            val carrier = if (simMap.hasKey("carrierName")) simMap.getString("carrierName") ?: "Office SIM" else "Office SIM"
+            val displayName = if (simMap.hasKey("displayName")) simMap.getString("displayName") ?: "SIM ${slotIndex + 1}" else "SIM ${slotIndex + 1}"
+
+            getOfficeSimPrefs().edit()
+                .putBoolean("office_sim_configured", true)
+                .putInt("office_sim_slot", slotIndex)
+                .putInt("office_sim_sub_id", subId)
+                .putString("office_sim_iccid", iccId)
+                .putString("office_sim_handle_id", handleId)
+                .putString("office_sim_carrier", carrier)
+                .putString("office_sim_display_name", displayName)
+                .apply()
+
+            Log.i(TAG, "Office SIM configured: Slot $slotIndex, SubId $subId, Carrier $carrier, Handle $handleId")
+            promise.resolve(true)
+        } catch (e: Exception) {
+            promise.reject("SET_SIM_ERROR", e.message)
+        }
+    }
+
+    @ReactMethod
+    fun getOfficeSim(promise: Promise) {
+        try {
+            val prefs = getOfficeSimPrefs()
+            if (!prefs.getBoolean("office_sim_configured", false)) {
+                promise.resolve(null)
+                return
+            }
+
+            val map = Arguments.createMap().apply {
+                putInt("slotIndex", prefs.getInt("office_sim_slot", 0))
+                putInt("subscriptionId", prefs.getInt("office_sim_sub_id", -1))
+                putString("iccId", prefs.getString("office_sim_iccid", "") ?: "")
+                putString("phoneAccountHandleId", prefs.getString("office_sim_handle_id", "") ?: "")
+                putString("carrierName", prefs.getString("office_sim_carrier", "") ?: "")
+                putString("displayName", prefs.getString("office_sim_display_name", "") ?: "")
+                putBoolean("isConfigured", true)
+            }
+            promise.resolve(map)
+        } catch (e: Exception) {
+            promise.reject("GET_SIM_ERROR", e.message)
+        }
+    }
+
+    @ReactMethod
+    fun clearOfficeSim(promise: Promise) {
+        try {
+            getOfficeSimPrefs().edit().clear().apply()
+            promise.resolve(true)
+        } catch (e: Exception) {
+            promise.reject("CLEAR_SIM_ERROR", e.message)
+        }
+    }
+
     @ReactMethod
     fun directPhoneCall(phoneNumber: String, promise: Promise) {
         try {
@@ -128,12 +283,63 @@ class WegrowTelephonyModule(private val reactContext: ReactApplicationContext) :
                 return
             }
 
+            val prefs = getOfficeSimPrefs()
+            val isOfficeConfigured = prefs.getBoolean("office_sim_configured", false)
+            val officeSlot = prefs.getInt("office_sim_slot", -1)
+            val officeSubId = prefs.getInt("office_sim_sub_id", -1)
+            val officeHandleId = prefs.getString("office_sim_handle_id", "") ?: ""
+            val officeIccId = prefs.getString("office_sim_iccid", "") ?: ""
+            val officeCarrier = prefs.getString("office_sim_carrier", "Office SIM") ?: "Office SIM"
+
+            if (isOfficeConfigured) {
+                val subManager = reactContext.getSystemService(Context.TELEPHONY_SUBSCRIPTION_SERVICE) as? SubscriptionManager
+                val activeSubs = if (androidx.core.content.ContextCompat.checkSelfPermission(
+                        reactContext,
+                        android.Manifest.permission.READ_PHONE_STATE
+                    ) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    subManager?.activeSubscriptionInfoList ?: emptyList()
+                } else emptyList()
+
+                // Check that the office SIM is physically detected
+                if (activeSubs.isNotEmpty()) {
+                    val simPresent = activeSubs.any { sub ->
+                        sub.subscriptionId == officeSubId ||
+                        (officeIccId.isNotEmpty() && sub.iccId == officeIccId) ||
+                        sub.simSlotIndex == officeSlot
+                    }
+                    if (!simPresent) {
+                        promise.reject("OFFICE_SIM_NOT_FOUND", "Office SIM ($officeCarrier) is not detected in your phone! Please insert the Office SIM before making calls.")
+                        return
+                    }
+                }
+            }
+
             val callUri = Uri.parse("tel:$cleanDigits")
-            // Single-click direct cellular call via Intent.ACTION_CALL
-            // Directly initiates the call through Google Dialer without telecaller having to tap call again!
             val callIntent = Intent(Intent.ACTION_CALL).apply {
                 data = callUri
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            }
+
+            // ENFORCE OFFICE SIM FOR OUTGOING CALL:
+            if (isOfficeConfigured) {
+                val targetHandle = getActiveOfficeAccountHandle(officeSubId, officeHandleId, officeIccId, officeSlot)
+                if (targetHandle != null) {
+                    callIntent.putExtra(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, targetHandle)
+                    callIntent.putExtra("android.telecom.extra.PHONE_ACCOUNT_HANDLE", targetHandle)
+                }
+                if (officeSlot >= 0) {
+                    callIntent.putExtra("com.android.phone.extra.slot", officeSlot)
+                    callIntent.putExtra("simSlot", officeSlot)
+                    callIntent.putExtra("slot", officeSlot)
+                    callIntent.putExtra("slot_id", officeSlot)
+                    callIntent.putExtra("sim_slot", officeSlot)
+                    callIntent.putExtra("Cdma_info_key", officeSlot)
+                }
+                if (officeSubId >= 0) {
+                    callIntent.putExtra("subscription", officeSubId)
+                    callIntent.putExtra("subscription_id", officeSubId)
+                }
+                callIntent.putExtra("com.android.phone.force.slot", true)
             }
 
             if (androidx.core.content.ContextCompat.checkSelfPermission(
@@ -175,6 +381,36 @@ class WegrowTelephonyModule(private val reactContext: ReactApplicationContext) :
                 return
             }
 
+            val prefs = getOfficeSimPrefs()
+            val isOfficeConfigured = prefs.getBoolean("office_sim_configured", false)
+            val officeSlot = prefs.getInt("office_sim_slot", -1)
+            val officeSubId = prefs.getInt("office_sim_sub_id", -1)
+            val officeHandleId = prefs.getString("office_sim_handle_id", "") ?: ""
+            val officeIccId = prefs.getString("office_sim_iccid", "") ?: ""
+            val officeCarrier = prefs.getString("office_sim_carrier", "Office SIM") ?: "Office SIM"
+
+            if (isOfficeConfigured) {
+                val subManager = reactContext.getSystemService(Context.TELEPHONY_SUBSCRIPTION_SERVICE) as? SubscriptionManager
+                val activeSubs = if (androidx.core.content.ContextCompat.checkSelfPermission(
+                        reactContext,
+                        android.Manifest.permission.READ_PHONE_STATE
+                    ) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    subManager?.activeSubscriptionInfoList ?: emptyList()
+                } else emptyList()
+
+                if (activeSubs.isNotEmpty()) {
+                    val simPresent = activeSubs.any { sub ->
+                        sub.subscriptionId == officeSubId ||
+                        (officeIccId.isNotEmpty() && sub.iccId == officeIccId) ||
+                        sub.simSlotIndex == officeSlot
+                    }
+                    if (!simPresent) {
+                        promise.reject("OFFICE_SIM_NOT_FOUND", "Office SIM ($officeCarrier) is not detected in your phone! Please insert the Office SIM before making calls.")
+                        return
+                    }
+                }
+            }
+
             WegrowInCallService.currentPhoneNumber = cleanDigits
             WegrowInCallService.isIncomingCall = false
             WegrowInCallService.contactName = WegrowInCallService.resolveContactName(reactContext, cleanDigits)
@@ -183,11 +419,22 @@ class WegrowTelephonyModule(private val reactContext: ReactApplicationContext) :
             WegrowInCallService.callEndTimeMs = 0L
             WegrowInCallService.notifyUpdate("DIALING", 1)
 
-            // PRIORITY 1: Use TelecomManager.placeCall (the native way for InCallService to place calls without UI collisions)
             val telecomManager = reactContext.getSystemService(Context.TELECOM_SERVICE) as? TelecomManager
             val callUri = Uri.fromParts("tel", cleanDigits, null)
             val extras = Bundle().apply {
                 putBoolean(TelecomManager.EXTRA_START_CALL_WITH_SPEAKERPHONE, false)
+                if (isOfficeConfigured) {
+                    val targetHandle = getActiveOfficeAccountHandle(officeSubId, officeHandleId, officeIccId, officeSlot)
+                    if (targetHandle != null) {
+                        putParcelable(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, targetHandle)
+                    }
+                    if (officeSubId >= 0) {
+                        putInt("subscription", officeSubId)
+                    }
+                    if (officeSlot >= 0) {
+                        putInt("android.telecom.extra.SLOT_INDEX", officeSlot)
+                    }
+                }
             }
 
             var placed = false
@@ -205,6 +452,22 @@ class WegrowTelephonyModule(private val reactContext: ReactApplicationContext) :
                 val intent = Intent(Intent.ACTION_CALL).apply {
                     data = callUri
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                    if (isOfficeConfigured) {
+                        val targetHandle = getActiveOfficeAccountHandle(officeSubId, officeHandleId, officeIccId, officeSlot)
+                        if (targetHandle != null) {
+                            putExtra(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, targetHandle)
+                            putExtra("android.telecom.extra.PHONE_ACCOUNT_HANDLE", targetHandle)
+                        }
+                        if (officeSlot >= 0) {
+                            putExtra("com.android.phone.extra.slot", officeSlot)
+                            putExtra("simSlot", officeSlot)
+                            putExtra("slot", officeSlot)
+                            putExtra("slot_id", officeSlot)
+                        }
+                        if (officeSubId >= 0) {
+                            putExtra("subscription", officeSubId)
+                        }
+                    }
                 }
                 reactContext.startActivity(intent)
             }
@@ -425,12 +688,19 @@ class WegrowTelephonyModule(private val reactContext: ReactApplicationContext) :
                 return
             }
 
+            val prefs = getOfficeSimPrefs()
+            val isConfigured = prefs.getBoolean("office_sim_configured", false)
+            val officeSubId = prefs.getInt("office_sim_sub_id", -1)
+            val officeHandleId = prefs.getString("office_sim_handle_id", "") ?: ""
+            val officeIccId = prefs.getString("office_sim_iccid", "") ?: ""
+
             val uri = android.provider.CallLog.Calls.CONTENT_URI
             val projection = arrayOf(
                 android.provider.CallLog.Calls.NUMBER,
                 android.provider.CallLog.Calls.DURATION,
                 android.provider.CallLog.Calls.DATE,
-                android.provider.CallLog.Calls.TYPE
+                android.provider.CallLog.Calls.TYPE,
+                android.provider.CallLog.Calls.PHONE_ACCOUNT_ID
             )
 
             val cursor = reactContext.contentResolver.query(
@@ -446,13 +716,26 @@ class WegrowTelephonyModule(private val reactContext: ReactApplicationContext) :
                 val durIdx = it.getColumnIndex(android.provider.CallLog.Calls.DURATION)
                 val dateIdx = it.getColumnIndex(android.provider.CallLog.Calls.DATE)
                 val typeIdx = it.getColumnIndex(android.provider.CallLog.Calls.TYPE)
+                val accountIdIdx = it.getColumnIndex(android.provider.CallLog.Calls.PHONE_ACCOUNT_ID)
 
                 val cleanTarget = (phoneNumber ?: "").filter { c -> c.isDigit() }.takeLast(7)
 
-                // Check up to top 5 recent call logs to find match for dialed number
+                // Check up to top 10 recent call logs to find match for dialed number on the Office SIM
                 var count = 0
-                while (it.moveToNext() && count < 5) {
+                while (it.moveToNext() && count < 10) {
                     count++
+                    val phoneAccountId = if (accountIdIdx != -1) it.getString(accountIdIdx) ?: "" else ""
+
+                    // Strict check: if office SIM is configured, verify this call log belongs to Office SIM
+                    if (isConfigured) {
+                        val matchesHandle = officeHandleId.isNotEmpty() && phoneAccountId == officeHandleId
+                        val matchesSub = officeSubId != -1 && phoneAccountId.contains("$officeSubId")
+                        val matchesIcc = officeIccId.isNotEmpty() && phoneAccountId.contains(officeIccId)
+                        if (!matchesHandle && !matchesSub && !matchesIcc) {
+                            continue // Skip personal SIM calls!
+                        }
+                    }
+
                     val rawNum = if (numIdx != -1) it.getString(numIdx) ?: "" else ""
                     val cleanNum = rawNum.filter { c -> c.isDigit() }.takeLast(7)
 
@@ -466,27 +749,11 @@ class WegrowTelephonyModule(private val reactContext: ReactApplicationContext) :
                             putInt("durationSeconds", durationSecs)
                             putDouble("timestamp", timestamp.toDouble())
                             putInt("callType", callType)
+                            putBoolean("isOfficeSim", true)
                         }
                         promise.resolve(map)
                         return
                     }
-                }
-
-                // If not matched by number, fallback to very latest call log
-                if (it.moveToFirst()) {
-                    val rawNum = if (numIdx != -1) it.getString(numIdx) ?: "" else ""
-                    val durationSecs = if (durIdx != -1) it.getInt(durIdx) else 0
-                    val timestamp = if (dateIdx != -1) it.getLong(dateIdx) else 0L
-                    val callType = if (typeIdx != -1) it.getInt(typeIdx) else 0
-
-                    val map = Arguments.createMap().apply {
-                        putString("number", rawNum)
-                        putInt("durationSeconds", durationSecs)
-                        putDouble("timestamp", timestamp.toDouble())
-                        putInt("callType", callType)
-                    }
-                    promise.resolve(map)
-                    return
                 }
             }
             promise.resolve(null)

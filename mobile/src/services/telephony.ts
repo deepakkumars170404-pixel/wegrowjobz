@@ -20,6 +20,37 @@ export interface NativeCallStateEvent {
   heldPhoneNumber?: string;
   heldContactName?: string;
   isConference?: boolean;
+  isOfficeSim?: boolean;
+}
+
+export interface SimCardInfo {
+  slotIndex: number;
+  subscriptionId: number;
+  carrierName: string;
+  displayName: string;
+  iccId: string;
+  phoneAccountHandleId: string;
+}
+
+export interface OfficeSimPreference {
+  slotIndex: number;
+  subscriptionId: number;
+  carrierName: string;
+  displayName: string;
+  iccId: string;
+  phoneAccountHandleId: string;
+  isConfigured: boolean;
+}
+
+export interface OfficeCallLoggedEvent {
+  phoneNumber: string;
+  durationSeconds: number;
+  timestamp: number;
+  callType: "INCOMING" | "MISSED" | "REJECTED" | "OUTGOING" | "UNKNOWN";
+  rawCallType: number;
+  isIncoming: boolean;
+  isMissed: boolean;
+  isOfficeSim: boolean;
 }
 
 let activeSimDialSession: {
@@ -54,6 +85,63 @@ export const TelephonyService = {
   onCallStateChanged(callback: (event: NativeCallStateEvent) => void) {
     if (!telephonyEmitter) return { remove: () => {} };
     return telephonyEmitter.addListener("onCallStateChanged", callback);
+  },
+
+  onOfficeCallLogged(callback: (event: OfficeCallLoggedEvent) => void) {
+    if (!telephonyEmitter) return { remove: () => {} };
+    return telephonyEmitter.addListener("onOfficeCallLogged", callback);
+  },
+
+  async getAvailableSimCards(): Promise<SimCardInfo[]> {
+    if (Platform.OS === "android" && WegrowTelephony?.getAvailableSimCards) {
+      try {
+        return await WegrowTelephony.getAvailableSimCards();
+      } catch (e) {
+        console.warn("getAvailableSimCards error:", e);
+        return [];
+      }
+    }
+    return [];
+  },
+
+  async setOfficeSim(sim: SimCardInfo): Promise<boolean> {
+    if (Platform.OS === "android" && WegrowTelephony?.setOfficeSim) {
+      try {
+        const res = await WegrowTelephony.setOfficeSim(sim);
+        // Also mirror in AsyncStorage for fast JS access
+        await StorageService.setOfficeSimInfo(sim);
+        return res;
+      } catch (e) {
+        console.warn("setOfficeSim error:", e);
+        return false;
+      }
+    }
+    return false;
+  },
+
+  async getOfficeSim(): Promise<OfficeSimPreference | null> {
+    if (Platform.OS === "android" && WegrowTelephony?.getOfficeSim) {
+      try {
+        return await WegrowTelephony.getOfficeSim();
+      } catch (e) {
+        console.warn("getOfficeSim error:", e);
+        return null;
+      }
+    }
+    return null;
+  },
+
+  async clearOfficeSim(): Promise<boolean> {
+    if (Platform.OS === "android" && WegrowTelephony?.clearOfficeSim) {
+      try {
+        const res = await WegrowTelephony.clearOfficeSim();
+        await StorageService.clearOfficeSimInfo();
+        return res;
+      } catch (e) {
+        return false;
+      }
+    }
+    return false;
   },
 
   async getCurrentCallState(): Promise<NativeCallStateEvent | null> {
@@ -185,9 +273,25 @@ export const TelephonyService = {
           await WegrowTelephony.directPhoneCall(clean10Digits);
           return { success: true };
         } catch (e: any) {
-          console.warn("directPhoneCall error, falling back to Linking:", e);
+          const errMsg = String(e?.message || e || "");
+          if (errMsg.includes("OFFICE_SIM_NOT_FOUND") || errMsg.includes("Office SIM")) {
+            Alert.alert(
+              "Office SIM Missing",
+              "Office SIM is not detected in your phone! To protect your personal privacy, calling using your personal SIM is blocked."
+            );
+            return { success: false, error: "Office SIM not detected" };
+          }
+          console.warn("directPhoneCall error, checking office SIM config:", e);
         }
       }
+
+      // If office SIM is configured, strictly avoid generic Linking.openURL (which might dial personal SIM)
+      const officeSim = await this.getOfficeSim();
+      if (officeSim?.isConfigured) {
+        Alert.alert("Dialing Error", "Could not route call through Office SIM. Please check phone permissions.");
+        return { success: false, error: "Could not route via Office SIM" };
+      }
+
       try {
         const telUrl = `tel:${clean10Digits}`;
         await Linking.openURL(telUrl);

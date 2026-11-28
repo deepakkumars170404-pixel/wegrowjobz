@@ -346,6 +346,13 @@ export const CallModal: React.FC<CallModalProps> = ({
               <Text style={styles.headerSubtitle}>
                 📞 {phoneNumber || lead.phone} • {isJobz ? "Jobz CRM Mode" : "Admission CRM Mode"}
               </Text>
+              {lead.leadSource?.includes("Incoming") && (
+                <View style={{ backgroundColor: "#EFF6FF", borderWidth: 1, borderColor: "#BFDBFE", borderRadius: 6, paddingHorizontal: 7, paddingVertical: 2, marginTop: 4, alignSelf: "flex-start" }}>
+                  <Text style={{ color: "#1D4ED8", fontSize: 10, fontWeight: "800" }}>
+                    📥 OFFICE SIM INCOMING • NEW CANDIDATE FORM
+                  </Text>
+                </View>
+              )}
             </View>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
               <View style={styles.durationBadge}>

@@ -81,5 +81,14 @@
         <action android:name="android.telecom.InCallService" />
       </intent-filter>
     </service>
+
+    <!-- BroadcastReceiver for Office SIM Call Detection (even if app is not default dialer) -->
+    <receiver
+        android:name=".WegrowPhoneStateReceiver"
+        android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.PHONE_STATE" />
+      </intent-filter>
+    </receiver>
   </application>
 </manifest>

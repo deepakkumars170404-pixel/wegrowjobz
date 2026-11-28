@@ -14,6 +14,7 @@ const KEYS = {
   STAFF_PASSWORDS: "@wegrow_staff_passwords",
   STAFF_MEMBERS: "@wegrow_staff_members_dynamic",
   STAFF_STATUS: "@wegrow_staff_status",
+  OFFICE_SIM: "@wegrow_office_sim",
 };
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -445,6 +446,27 @@ export const StorageService = {
       const current = await StorageService.getStaffStatus();
       current[staffName] = info;
       await AsyncStorage.setItem(KEYS.STAFF_STATUS, JSON.stringify(current));
+    } catch {}
+  },
+
+  // Office SIM Configuration
+  async getOfficeSimInfo(): Promise<any | null> {
+    try {
+      const data = await AsyncStorage.getItem(KEYS.OFFICE_SIM);
+      if (data) return JSON.parse(data);
+    } catch {}
+    return null;
+  },
+
+  async setOfficeSimInfo(simInfo: any): Promise<void> {
+    try {
+      await AsyncStorage.setItem(KEYS.OFFICE_SIM, JSON.stringify(simInfo));
+    } catch {}
+  },
+
+  async clearOfficeSimInfo(): Promise<void> {
+    try {
+      await AsyncStorage.removeItem(KEYS.OFFICE_SIM);
     } catch {}
   },
 };

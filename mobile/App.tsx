@@ -350,7 +350,59 @@ export default function App() {
     };
 
     const sub = AppState.addEventListener("change", handleAppStateChange);
-    return () => sub.remove();
+
+    // Office SIM Call Event Listener (Auto-detects incoming answered, missed, or outgoing calls strictly on Office SIM)
+    const subOfficeCall = TelephonyService.onOfficeCallLogged(async (event) => {
+      console.log("[WeGrow] Office SIM Call Event received:", event);
+      if (!event.phoneNumber) return;
+
+      const cleanPhone = (event.phoneNumber || "").replace(/\D/g, "").slice(-10);
+      if (!cleanPhone || cleanPhone.length < 7) return;
+
+      // 1. Auto-save raw call to Supabase & local DB immediately
+      const res = await ApiService.autoLogOfficeCall({
+        phone: cleanPhone,
+        durationSeconds: event.durationSeconds,
+        callType: event.callType,
+        isMissed: event.isMissed,
+        isIncoming: event.isIncoming,
+        timestamp: event.timestamp,
+        callerName: activeStaff,
+      });
+
+      // 2. Fetch existing lead from unified database
+      const existingLead = await StorageService.lookupLeadUnified(cleanPhone);
+
+      // 3. Open Post-Call Form / Candidate Quick Registration Form
+      handleCallEnded({
+        phoneNumber: cleanPhone,
+        studentName: existingLead?.studentName || (res?.isNewCandidate ? "New Candidate" : "Job Candidate"),
+        durationSeconds: event.durationSeconds,
+        startMs: event.timestamp - (event.durationSeconds * 1000),
+        endMs: event.timestamp,
+        lead: existingLead || (res?.leadId ? {
+          id: res.leadId,
+          studentName: "New Candidate",
+          phone: cleanPhone,
+          email: "",
+          courseInterested: "",
+          leadSource: event.isIncoming ? "Office SIM Incoming Call" : "Office SIM Call",
+          enquiryDate: new Date().toISOString().split("T")[0],
+          nextFollowUpDate: "",
+          nextFollowUpTime: "",
+          assignedCaller: activeStaff,
+          status: "New",
+          priority: "Warm",
+          stage: "New Enquiry",
+          appMode: "jobz",
+        } : null),
+      });
+    });
+
+    return () => {
+      sub.remove();
+      subOfficeCall.remove();
+    };
   }, [appMode, activeStaff]);
 
   return (
