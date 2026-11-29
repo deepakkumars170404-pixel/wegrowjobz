@@ -268,8 +268,61 @@ export default function App() {
   // Auto-detect returning from Google Dialer: Opens Post-Call Feedback Form automatically!
   // Robust Retry Loop: polls CallLog up to 5 times (total ~2.5s) to guarantee accurate carrier seconds
   useEffect(() => {
+    const processOfficeCallEvent = async (event: OfficeCallLoggedEvent) => {
+      console.log("[WeGrow] Processing Office SIM Call Event:", event);
+      if (!event.phoneNumber) return;
+
+      const cleanPhone = (event.phoneNumber || "").replace(/\D/g, "").slice(-10);
+      if (!cleanPhone || cleanPhone.length < 7) return;
+
+      // 1. Auto-save raw call to Supabase & local DB immediately
+      const res = await ApiService.autoLogOfficeCall({
+        phone: cleanPhone,
+        durationSeconds: event.durationSeconds,
+        callType: event.callType,
+        isMissed: event.isMissed,
+        isIncoming: event.isIncoming,
+        timestamp: event.timestamp,
+        callerName: activeStaff,
+      });
+
+      // 2. Fetch existing lead from unified database
+      const existingLead = await StorageService.lookupLeadUnified(cleanPhone);
+
+      // 3. Open Post-Call Form / Candidate Quick Registration Form
+      handleCallEnded({
+        phoneNumber: cleanPhone,
+        studentName: existingLead?.studentName || (res?.isNewCandidate ? "New Candidate" : "Job Candidate"),
+        durationSeconds: event.durationSeconds,
+        startMs: event.timestamp - (event.durationSeconds * 1000),
+        endMs: event.timestamp,
+        lead: existingLead || (res?.leadId ? {
+          id: res.leadId,
+          studentName: "New Candidate",
+          phone: cleanPhone,
+          email: "",
+          courseInterested: "",
+          leadSource: event.isIncoming ? "Office SIM Incoming Call" : "Office SIM Call",
+          enquiryDate: new Date().toISOString().split("T")[0],
+          nextFollowUpDate: "",
+          nextFollowUpTime: "",
+          assignedCaller: activeStaff,
+          status: "New",
+          priority: "Warm",
+          stage: "New Enquiry",
+          appMode: "jobz",
+        } : null),
+      });
+    };
+
     const handleAppStateChange = async (nextAppState: AppStateStatus) => {
       if (nextAppState === "active") {
+        // Check for any pending Office SIM call when returning to active foreground
+        const pending = await TelephonyService.consumePendingOfficeCall();
+        if (pending) {
+          processOfficeCallEvent(pending);
+        }
+
         const session = TelephonyService.getActiveDialSession();
         if (session) {
           TelephonyService.clearActiveDialSession();
@@ -350,7 +403,19 @@ export default function App() {
     };
 
     const sub = AppState.addEventListener("change", handleAppStateChange);
-    return () => sub.remove();
+
+    // Office SIM Call Event Listener (Auto-detects incoming answered, missed, or outgoing calls strictly on Office SIM)
+    const subOfficeCall = TelephonyService.onOfficeCallLogged(processOfficeCallEvent);
+
+    // Initial check for pending call event on launch
+    TelephonyService.consumePendingOfficeCall().then((pending) => {
+      if (pending) processOfficeCallEvent(pending);
+    });
+
+    return () => {
+      sub.remove();
+      subOfficeCall.remove();
+    };
   }, [appMode, activeStaff]);
 
   return (

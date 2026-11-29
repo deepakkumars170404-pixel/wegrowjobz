@@ -29,6 +29,7 @@ class WegrowInCallService : InCallService() {
         var currentPhoneNumber: String = ""
         var contactName: String = ""
         var isIncomingCall: Boolean = false
+        var isOfficeSim: Boolean = true
         var isSpeakerOn: Boolean = false
         var isMuted: Boolean = false
         var callDialStartTimeMs: Long = 0L
@@ -49,7 +50,8 @@ class WegrowInCallService : InCallService() {
                 hasHeldCall: Boolean = false,
                 heldPhoneNumber: String = "",
                 heldContactName: String = "",
-                isConference: Boolean = false
+                isConference: Boolean = false,
+                isOfficeSim: Boolean = true
             )
         }
 
@@ -274,7 +276,8 @@ class WegrowInCallService : InCallService() {
                 hasHeldCall = hasHeld,
                 heldPhoneNumber = heldPhone,
                 heldContactName = heldName,
-                isConference = isConf
+                isConference = isConf,
+                isOfficeSim = isOfficeSim
             )
         }
     }
@@ -302,6 +305,29 @@ class WegrowInCallService : InCallService() {
 
     override fun onCallAdded(call: Call) {
         super.onCallAdded(call)
+
+        val prefs = getSharedPreferences("wegrow_sim_prefs", Context.MODE_PRIVATE)
+        val isConfigured = prefs.getBoolean("office_sim_configured", false)
+        val officeSubId = prefs.getInt("office_sim_sub_id", -1)
+        val officeHandleId = prefs.getString("office_sim_handle_id", "") ?: ""
+        val officeIccId = prefs.getString("office_sim_iccid", "") ?: ""
+
+        val callAccountHandle = call.details?.accountHandle
+        var isOffice = true
+        if (isConfigured && callAccountHandle != null) {
+            val handleId = callAccountHandle.id ?: ""
+            val matchesHandle = officeHandleId.isNotEmpty() && handleId == officeHandleId
+            val matchesSub = officeSubId != -1 && handleId.contains("$officeSubId")
+            val matchesIcc = officeIccId.isNotEmpty() && handleId.contains(officeIccId)
+            isOffice = matchesHandle || matchesSub || matchesIcc
+        }
+        isOfficeSim = isOffice
+
+        // STRICT PRIVACY PROTECTION: If incoming call arrived on Personal SIM, ignore completely in Wegrow CRM
+        if (call.state == Call.STATE_RINGING && isConfigured && !isOffice) {
+            Log.d(TAG, "Incoming call arrived on Personal SIM (handle: ${callAccountHandle?.id}) - ignoring in Wegrow CRM.")
+            return
+        }
 
         // If there's an existing active call, place it on hold to make room for this new call
         val prevCall = currentCall

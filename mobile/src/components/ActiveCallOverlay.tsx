@@ -197,6 +197,12 @@ export const ActiveCallOverlay: React.FC<ActiveCallOverlayProps> = ({
     const sub = TelephonyService.onCallStateChanged(async (event: NativeCallStateEvent) => {
       const state = event.state || "UNKNOWN";
       const phone = event.phoneNumber || currentPhoneNumberRef.current;
+      if (event.isOfficeSim === false) {
+        // Personal SIM call: strictly ignore to keep personal calls private
+        setCallState("IDLE");
+        return;
+      }
+
       currentPhoneNumberRef.current = phone;
       setPhoneNumber(phone);
 
@@ -723,7 +729,7 @@ export const ActiveCallOverlay: React.FC<ActiveCallOverlayProps> = ({
             ) : isIncoming ? (
               <View style={styles.incomingBadgePill}>
                 <View style={styles.liveGreenDot} />
-                <Text style={styles.incomingLabel}>INCOMING CALL • SIM 1</Text>
+                <Text style={styles.incomingLabel}>OFFICE SIM • INCOMING CALL</Text>
               </View>
             ) : (
               <Text style={styles.dialingLabel}>DIALING • CONNECTING...</Text>

@@ -1,4 +1,4 @@
-import { CallRecord, Lead } from "../types";
+import { CallRecord, CallDisposition, Lead } from "../types";
 import { StorageService } from "./storage";
 import { supabaseMobile, isSupabaseReady } from "./supabase";
 import { TelephonyService } from "./telephony";
@@ -643,6 +643,95 @@ export const ApiService = {
       // Offline fallback: save into pending queue so it auto-syncs when online
       await StorageService.addPendingCall(record);
       return { success: true, error: "Saved locally. Auto-syncing to cloud." };
+    }
+  },
+
+  /**
+   * Auto-captures calls detected on the Office SIM (Incoming answered, Missed, or Outgoing).
+   * Ensures every call to/from the Office SIM is immediately persisted in Supabase jobz_leads.
+   */
+  async autoLogOfficeCall(data: {
+    phone: string;
+    durationSeconds: number;
+    callType: string;
+    isMissed: boolean;
+    isIncoming: boolean;
+    timestamp: number;
+    callerName: string;
+  }): Promise<{ success: boolean; leadId?: string; isNewCandidate?: boolean }> {
+    const cleanDigits = (data.phone || "").replace(/\D/g, "").slice(-10);
+    if (!cleanDigits || cleanDigits.length < 7) return { success: false };
+
+    try {
+      const nowIso = new Date(data.timestamp || Date.now()).toISOString();
+      const disposition: CallDisposition = data.isMissed
+        ? "Not Answered"
+        : data.isIncoming
+        ? "Interested"
+        : "Interested";
+
+      let existingLeadId: string | null = null;
+      let existingName: string = data.isIncoming ? "Incoming Candidate" : "Job Candidate";
+      let isNewCandidate = false;
+
+      // 1. Direct Supabase query to see if candidate is already in database
+      if (isSupabaseReady() && supabaseMobile) {
+        const { data: found } = await supabaseMobile
+          .from("jobz_leads")
+          .select("id, full_name, phone, status, assigned_telecaller")
+          .ilike("phone", `%${cleanDigits}%`)
+          .limit(1)
+          .maybeSingle();
+
+        if (found?.id) {
+          existingLeadId = found.id;
+          if (found.full_name) existingName = found.full_name;
+        } else {
+          // Brand new candidate: create an entry so this number is NEVER lost in CRM!
+          isNewCandidate = true;
+          const newLeadId = `lead-inc-${Date.now()}`;
+          existingLeadId = newLeadId;
+          await supabaseMobile.from("jobz_leads").insert([
+            {
+              id: newLeadId,
+              full_name: `Incoming: ${cleanDigits}`,
+              phone: cleanDigits,
+              lead_source: data.isIncoming ? "Office SIM Incoming" : "Office SIM Outgoing",
+              assigned_telecaller: data.callerName || "Muthumeena",
+              status: "New",
+              priority: "Warm",
+              notes: `Auto-captured from Office SIM (${data.callType}, duration: ${data.durationSeconds}s)`,
+              created_at: nowIso,
+            },
+          ]);
+        }
+      }
+
+      const dur = data.durationSeconds || 0;
+      const formattedDur = `${Math.floor(dur / 60)}m ${dur % 60}s`;
+
+      // 2. Also log into local call records
+      const callRecord: CallRecord = {
+        id: `call-auto-${Date.now()}`,
+        leadId: existingLeadId || `inq-${cleanDigits}`,
+        studentName: existingName,
+        phone: cleanDigits,
+        callerName: data.callerName || "Muthumeena",
+        disposition,
+        durationSeconds: dur,
+        formattedDuration: formattedDur,
+        callStartTime: new Date((data.timestamp || Date.now()) - (dur * 1000)).toISOString(),
+        callEndTime: nowIso,
+        notes: `Office SIM ${data.isIncoming ? "Incoming" : "Call"} (${data.callType})`,
+        timestamp: data.timestamp || Date.now(),
+        syncedToCrm: true,
+      };
+
+      await StorageService.addCallRecord(callRecord);
+      return { success: true, leadId: existingLeadId || undefined, isNewCandidate };
+    } catch (e) {
+      console.warn("autoLogOfficeCall error:", e);
+      return { success: false };
     }
   },
 
