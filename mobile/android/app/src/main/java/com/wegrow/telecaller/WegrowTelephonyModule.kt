@@ -143,13 +143,49 @@ class WegrowTelephonyModule(private val reactContext: ReactApplicationContext) :
     ): PhoneAccountHandle? {
         val telecomManager = reactContext.getSystemService(Context.TELECOM_SERVICE) as? TelecomManager ?: return null
         val phoneAccounts = telecomManager.callCapablePhoneAccounts ?: emptyList()
+        Log.i(TAG, "getActiveOfficeAccountHandle: total accounts = ${phoneAccounts.size}, slot = $officeSlot, subId = $officeSubId, handleId = $officeHandleId")
+
+        // Priority 1: Match by Android standard SORT_ORDER extra (0 = SIM 1, 1 = SIM 2)
+        if (officeSlot >= 0) {
+            for (h in phoneAccounts) {
+                try {
+                    val account = telecomManager.getPhoneAccount(h)
+                    val sortOrder = account?.extras?.getInt("android.telecom.extra.SORT_ORDER", -1) ?: -1
+                    if (sortOrder == officeSlot) {
+                        Log.i(TAG, "Matched PhoneAccount by SORT_ORDER $sortOrder: $h (Label: ${account?.label})")
+                        return h
+                    }
+                } catch (e: Exception) {}
+            }
+        }
+
+        // Priority 2: Match by exact handleId
+        if (officeHandleId.isNotEmpty()) {
+            for (h in phoneAccounts) {
+                val id = h.id ?: ""
+                if (id == officeHandleId) {
+                    Log.i(TAG, "Matched PhoneAccount by exact handleId: $id -> $h")
+                    return h
+                }
+            }
+        }
+
+        // Priority 3: Match by subId or iccId in handle id
         for (h in phoneAccounts) {
             val id = h.id ?: ""
-            if (officeHandleId.isNotEmpty() && id == officeHandleId) return h
-            if (officeSubId != -1 && id.contains("$officeSubId")) return h
-            if (officeIccId.isNotEmpty() && id.contains(officeIccId)) return h
+            if (officeSubId != -1 && id.contains("$officeSubId")) {
+                Log.i(TAG, "Matched PhoneAccount by subId $officeSubId: $id -> $h")
+                return h
+            }
+            if (officeIccId.isNotEmpty() && id.contains(officeIccId)) {
+                Log.i(TAG, "Matched PhoneAccount by iccId $officeIccId: $id -> $h")
+                return h
+            }
         }
+
+        // Priority 4: Array index fallback
         if (phoneAccounts.size > officeSlot && officeSlot >= 0) {
+            Log.i(TAG, "Matched PhoneAccount by slot index $officeSlot: ${phoneAccounts[officeSlot]}")
             return phoneAccounts[officeSlot]
         }
         return phoneAccounts.firstOrNull()
@@ -183,11 +219,27 @@ class WegrowTelephonyModule(private val reactContext: ReactApplicationContext) :
                 val iccId = sub.iccId ?: ""
 
                 var matchedHandleId = ""
-                for (handle in phoneAccounts) {
-                    val hId = handle.id ?: ""
-                    if (hId.contains("$subId") || (iccId.isNotEmpty() && hId.contains(iccId))) {
-                        matchedHandleId = hId
-                        break
+                // Match with Telecom PhoneAccount by SORT_ORDER (slotIndex)
+                if (telecomManager != null) {
+                    for (handle in phoneAccounts) {
+                        try {
+                            val account = telecomManager.getPhoneAccount(handle)
+                            val sortOrder = account?.extras?.getInt("android.telecom.extra.SORT_ORDER", -1) ?: -1
+                            if (sortOrder == slotIndex) {
+                                matchedHandleId = handle.id ?: ""
+                                break
+                            }
+                        } catch (e: Exception) {}
+                    }
+                }
+
+                if (matchedHandleId.isEmpty()) {
+                    for (handle in phoneAccounts) {
+                        val hId = handle.id ?: ""
+                        if (hId.contains("$subId") || (iccId.isNotEmpty() && hId.contains(iccId))) {
+                            matchedHandleId = hId
+                            break
+                        }
                     }
                 }
                 if (matchedHandleId.isEmpty() && phoneAccounts.size > slotIndex && slotIndex >= 0) {
@@ -227,9 +279,9 @@ class WegrowTelephonyModule(private val reactContext: ReactApplicationContext) :
                 .putString("office_sim_handle_id", handleId)
                 .putString("office_sim_carrier", carrier)
                 .putString("office_sim_display_name", displayName)
-                .apply()
+                .commit()
 
-            Log.i(TAG, "Office SIM configured: Slot $slotIndex, SubId $subId, Carrier $carrier, Handle $handleId")
+            Log.i(TAG, "Office SIM configured synchronously: Slot $slotIndex, SubId $subId, Carrier $carrier, Handle $handleId")
             promise.resolve(true)
         } catch (e: Exception) {
             promise.reject("SET_SIM_ERROR", e.message)
@@ -314,49 +366,88 @@ class WegrowTelephonyModule(private val reactContext: ReactApplicationContext) :
                 }
             }
 
-            val callUri = Uri.parse("tel:$cleanDigits")
-            val callIntent = Intent(Intent.ACTION_CALL).apply {
-                data = callUri
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK
-            }
+            val telecomManager = reactContext.getSystemService(Context.TELECOM_SERVICE) as? TelecomManager
+            val callUri = Uri.fromParts("tel", cleanDigits, null)
+            val targetHandle = if (isOfficeConfigured) {
+                getActiveOfficeAccountHandle(officeSubId, officeHandleId, officeIccId, officeSlot)
+            } else null
 
-            // ENFORCE OFFICE SIM FOR OUTGOING CALL:
-            if (isOfficeConfigured) {
-                val targetHandle = getActiveOfficeAccountHandle(officeSubId, officeHandleId, officeIccId, officeSlot)
-                if (targetHandle != null) {
-                    callIntent.putExtra(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, targetHandle)
-                    callIntent.putExtra("android.telecom.extra.PHONE_ACCOUNT_HANDLE", targetHandle)
-                }
-                if (officeSlot >= 0) {
-                    callIntent.putExtra("com.android.phone.extra.slot", officeSlot)
-                    callIntent.putExtra("simSlot", officeSlot)
-                    callIntent.putExtra("slot", officeSlot)
-                    callIntent.putExtra("slot_id", officeSlot)
-                    callIntent.putExtra("sim_slot", officeSlot)
-                    callIntent.putExtra("Cdma_info_key", officeSlot)
-                }
-                if (officeSubId >= 0) {
-                    callIntent.putExtra("subscription", officeSubId)
-                    callIntent.putExtra("subscription_id", officeSubId)
-                }
-                callIntent.putExtra("com.android.phone.force.slot", true)
-            }
+            Log.i(TAG, "directPhoneCall: dialing $cleanDigits with targetHandle: $targetHandle (slot: $officeSlot, carrier: $officeCarrier)")
 
-            if (androidx.core.content.ContextCompat.checkSelfPermission(
+            // PRIMARY METHOD: TelecomManager.placeCall() forces Android Telecom to route through targetHandle (SIM 2)
+            var placedViaTelecom = false
+            if (telecomManager != null && androidx.core.content.ContextCompat.checkSelfPermission(
                     reactContext,
                     android.Manifest.permission.CALL_PHONE
                 ) == android.content.pm.PackageManager.PERMISSION_GRANTED
             ) {
-                reactContext.startActivity(callIntent)
-                promise.resolve(true)
-            } else {
-                val dialIntent = Intent(Intent.ACTION_DIAL).apply {
-                    data = callUri
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                try {
+                    val extras = Bundle().apply {
+                        putBoolean(TelecomManager.EXTRA_START_CALL_WITH_SPEAKERPHONE, false)
+                        if (targetHandle != null) {
+                            putParcelable(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, targetHandle)
+                        }
+                        if (officeSubId >= 0) {
+                            putInt("subscription", officeSubId)
+                            putInt("subscription_id", officeSubId)
+                        }
+                        if (officeSlot >= 0) {
+                            putInt("android.telecom.extra.SLOT_INDEX", officeSlot)
+                            putInt("com.android.phone.extra.slot", officeSlot)
+                            putInt("simSlot", officeSlot)
+                            putInt("slot", officeSlot)
+                            putInt("slot_id", officeSlot)
+                            putInt("sim_slot", officeSlot)
+                        }
+                    }
+                    telecomManager.placeCall(callUri, extras)
+                    placedViaTelecom = true
+                    Log.i(TAG, "directPhoneCall placed successfully via TelecomManager on targetHandle: $targetHandle")
+                } catch (e: Exception) {
+                    Log.w(TAG, "directPhoneCall telecomManager.placeCall fallback to Intent: ${e.message}")
                 }
-                reactContext.startActivity(dialIntent)
-                promise.resolve(true)
             }
+
+            // FALLBACK METHOD: Intent.ACTION_CALL with all vendor slot extras
+            if (!placedViaTelecom) {
+                val callIntent = Intent(Intent.ACTION_CALL).apply {
+                    data = Uri.parse("tel:$cleanDigits")
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                    if (targetHandle != null) {
+                        putExtra(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, targetHandle)
+                        putExtra("android.telecom.extra.PHONE_ACCOUNT_HANDLE", targetHandle)
+                    }
+                    if (officeSlot >= 0) {
+                        putExtra("com.android.phone.extra.slot", officeSlot)
+                        putExtra("simSlot", officeSlot)
+                        putExtra("slot", officeSlot)
+                        putExtra("slot_id", officeSlot)
+                        putExtra("sim_slot", officeSlot)
+                        putExtra("Cdma_info_key", officeSlot)
+                    }
+                    if (officeSubId >= 0) {
+                        putExtra("subscription", officeSubId)
+                        putExtra("subscription_id", officeSubId)
+                    }
+                    putExtra("com.android.phone.force.slot", true)
+                }
+
+                if (androidx.core.content.ContextCompat.checkSelfPermission(
+                        reactContext,
+                        android.Manifest.permission.CALL_PHONE
+                    ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                ) {
+                    reactContext.startActivity(callIntent)
+                } else {
+                    val dialIntent = Intent(Intent.ACTION_DIAL).apply {
+                        data = Uri.parse("tel:$cleanDigits")
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                    }
+                    reactContext.startActivity(dialIntent)
+                }
+            }
+
+            promise.resolve(true)
         } catch (e: Exception) {
             Log.e(TAG, "directPhoneCall error: ${e.message}", e)
             try {
@@ -433,6 +524,11 @@ class WegrowTelephonyModule(private val reactContext: ReactApplicationContext) :
                     }
                     if (officeSlot >= 0) {
                         putInt("android.telecom.extra.SLOT_INDEX", officeSlot)
+                        putInt("com.android.phone.extra.slot", officeSlot)
+                        putInt("simSlot", officeSlot)
+                        putInt("slot", officeSlot)
+                        putInt("slot_id", officeSlot)
+                        putInt("sim_slot", officeSlot)
                     }
                 }
             }
