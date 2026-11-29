@@ -142,24 +142,81 @@ class WegrowTelephonyModule(private val reactContext: ReactApplicationContext) :
         officeSlot: Int
     ): PhoneAccountHandle? {
         val telecomManager = reactContext.getSystemService(Context.TELECOM_SERVICE) as? TelecomManager ?: return null
+        val subManager = reactContext.getSystemService(Context.TELEPHONY_SUBSCRIPTION_SERVICE) as? SubscriptionManager
         val phoneAccounts = telecomManager.callCapablePhoneAccounts ?: emptyList()
-        Log.i(TAG, "getActiveOfficeAccountHandle: total accounts = ${phoneAccounts.size}, slot = $officeSlot, subId = $officeSubId, handleId = $officeHandleId")
+        Log.i(TAG, "getActiveOfficeAccountHandle: total accounts = ${phoneAccounts.size}, slot = $officeSlot, subId = $officeSubId, iccId = $officeIccId, handleId = $officeHandleId")
 
-        // Priority 1: Match by Android standard SORT_ORDER extra (0 = SIM 1, 1 = SIM 2)
+        // 1. TOP PRIORITY: Match PhoneAccount SORT_ORDER (Android Telecom standard: 0 = SIM 1, 1 = SIM 2)
         if (officeSlot >= 0) {
             for (h in phoneAccounts) {
                 try {
                     val account = telecomManager.getPhoneAccount(h)
                     val sortOrder = account?.extras?.getInt("android.telecom.extra.SORT_ORDER", -1) ?: -1
                     if (sortOrder == officeSlot) {
-                        Log.i(TAG, "Matched PhoneAccount by SORT_ORDER $sortOrder: $h (Label: ${account?.label})")
+                        Log.i(TAG, "MATCHED PhoneAccount by exact SORT_ORDER $sortOrder: $h (Label: ${account?.label})")
                         return h
                     }
                 } catch (e: Exception) {}
             }
         }
 
-        // Priority 2: Match by exact handleId
+        // 2. Hardware SIM ICCID match via SubscriptionManager for target slot
+        if (officeSlot >= 0 && subManager != null) {
+            val activeSubs = if (androidx.core.content.ContextCompat.checkSelfPermission(
+                    reactContext,
+                    android.Manifest.permission.READ_PHONE_STATE
+                ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            ) {
+                subManager.activeSubscriptionInfoList ?: emptyList()
+            } else emptyList()
+
+            val targetSub = activeSubs.firstOrNull { it.simSlotIndex == officeSlot }
+            if (targetSub != null) {
+                val targetIcc = targetSub.iccId ?: ""
+                val targetSubId = "${targetSub.subscriptionId}"
+                Log.i(TAG, "Hardware SIM for slot $officeSlot: ${targetSub.carrierName} (icc: $targetIcc, subId: $targetSubId)")
+
+                for (h in phoneAccounts) {
+                    val id = h.id ?: ""
+                    if (targetIcc.isNotEmpty() && (id == targetIcc || id.startsWith(targetIcc) || targetIcc.startsWith(id))) {
+                        Log.i(TAG, "MATCHED PhoneAccount by hardware SIM ICCID: $id -> $h")
+                        return h
+                    }
+                    if (id == targetSubId) {
+                        Log.i(TAG, "MATCHED PhoneAccount by exact hardware SIM subId: $id -> $h")
+                        return h
+                    }
+                }
+
+                // Match by PhoneAccount label matching carrier name
+                val carrier = targetSub.carrierName?.toString() ?: ""
+                if (carrier.isNotEmpty()) {
+                    for (h in phoneAccounts) {
+                        try {
+                            val account = telecomManager.getPhoneAccount(h)
+                            val label = account?.label?.toString() ?: ""
+                            if (label.contains(carrier, ignoreCase = true) || carrier.contains(label, ignoreCase = true)) {
+                                Log.i(TAG, "MATCHED PhoneAccount by carrier label: $label -> $h")
+                                return h
+                            }
+                        } catch (e: Exception) {}
+                    }
+                }
+            }
+        }
+
+        // 3. Priority: Match by officeIccId
+        if (officeIccId.isNotEmpty()) {
+            for (h in phoneAccounts) {
+                val id = h.id ?: ""
+                if (id == officeIccId || id.startsWith(officeIccId) || officeIccId.startsWith(id)) {
+                    Log.i(TAG, "Matched PhoneAccount by officeIccId: $id -> $h")
+                    return h
+                }
+            }
+        }
+
+        // 4. Priority: Match by exact handleId
         if (officeHandleId.isNotEmpty()) {
             for (h in phoneAccounts) {
                 val id = h.id ?: ""
@@ -170,22 +227,9 @@ class WegrowTelephonyModule(private val reactContext: ReactApplicationContext) :
             }
         }
 
-        // Priority 3: Match by subId or iccId in handle id
-        for (h in phoneAccounts) {
-            val id = h.id ?: ""
-            if (officeSubId != -1 && id.contains("$officeSubId")) {
-                Log.i(TAG, "Matched PhoneAccount by subId $officeSubId: $id -> $h")
-                return h
-            }
-            if (officeIccId.isNotEmpty() && id.contains(officeIccId)) {
-                Log.i(TAG, "Matched PhoneAccount by iccId $officeIccId: $id -> $h")
-                return h
-            }
-        }
-
-        // Priority 4: Array index fallback
+        // 5. Fallback: Array index
         if (phoneAccounts.size > officeSlot && officeSlot >= 0) {
-            Log.i(TAG, "Matched PhoneAccount by slot index $officeSlot: ${phoneAccounts[officeSlot]}")
+            Log.i(TAG, "Matched PhoneAccount by array index $officeSlot: ${phoneAccounts[officeSlot]}")
             return phoneAccounts[officeSlot]
         }
         return phoneAccounts.firstOrNull()
@@ -218,8 +262,8 @@ class WegrowTelephonyModule(private val reactContext: ReactApplicationContext) :
                 val displayName = sub.displayName?.toString() ?: "SIM ${slotIndex + 1}"
                 val iccId = sub.iccId ?: ""
 
+                // Match with Telecom PhoneAccount by SORT_ORDER first (guaranteed 0 for SIM 1, 1 for SIM 2):
                 var matchedHandleId = ""
-                // Match with Telecom PhoneAccount by SORT_ORDER (slotIndex)
                 if (telecomManager != null) {
                     for (handle in phoneAccounts) {
                         try {
@@ -227,21 +271,36 @@ class WegrowTelephonyModule(private val reactContext: ReactApplicationContext) :
                             val sortOrder = account?.extras?.getInt("android.telecom.extra.SORT_ORDER", -1) ?: -1
                             if (sortOrder == slotIndex) {
                                 matchedHandleId = handle.id ?: ""
+                                Log.i(TAG, "getAvailableSimCards: Matched slot $slotIndex ($carrier) by SORT_ORDER: $matchedHandleId")
                                 break
                             }
                         } catch (e: Exception) {}
                     }
                 }
 
+                // If not matched by sortOrder, match by ICCID
+                if (matchedHandleId.isEmpty() && iccId.isNotEmpty()) {
+                    for (handle in phoneAccounts) {
+                        val hId = handle.id ?: ""
+                        if (hId == iccId || hId.startsWith(iccId) || iccId.startsWith(hId)) {
+                            matchedHandleId = hId
+                            Log.i(TAG, "getAvailableSimCards: Matched slot $slotIndex ($carrier) by ICCID: $matchedHandleId")
+                            break
+                        }
+                    }
+                }
+
+                // If not matched, match by exact subId string
                 if (matchedHandleId.isEmpty()) {
                     for (handle in phoneAccounts) {
                         val hId = handle.id ?: ""
-                        if (hId.contains("$subId") || (iccId.isNotEmpty() && hId.contains(iccId))) {
+                        if (hId == "$subId") {
                             matchedHandleId = hId
                             break
                         }
                     }
                 }
+
                 if (matchedHandleId.isEmpty() && phoneAccounts.size > slotIndex && slotIndex >= 0) {
                     matchedHandleId = phoneAccounts[slotIndex].id ?: ""
                 }
@@ -386,10 +445,12 @@ class WegrowTelephonyModule(private val reactContext: ReactApplicationContext) :
                         putBoolean(TelecomManager.EXTRA_START_CALL_WITH_SPEAKERPHONE, false)
                         if (targetHandle != null) {
                             putParcelable(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, targetHandle)
+                            putParcelable("android.telecom.extra.PHONE_ACCOUNT_HANDLE", targetHandle)
                         }
                         if (officeSubId >= 0) {
                             putInt("subscription", officeSubId)
                             putInt("subscription_id", officeSubId)
+                            putInt("android.telecom.extra.SUBSCRIPTION_ID", officeSubId)
                         }
                         if (officeSlot >= 0) {
                             putInt("android.telecom.extra.SLOT_INDEX", officeSlot)
@@ -398,6 +459,8 @@ class WegrowTelephonyModule(private val reactContext: ReactApplicationContext) :
                             putInt("slot", officeSlot)
                             putInt("slot_id", officeSlot)
                             putInt("sim_slot", officeSlot)
+                            putInt("simId", officeSlot)
+                            putInt("com.android.phone.force.slot", 1)
                         }
                     }
                     telecomManager.placeCall(callUri, extras)
