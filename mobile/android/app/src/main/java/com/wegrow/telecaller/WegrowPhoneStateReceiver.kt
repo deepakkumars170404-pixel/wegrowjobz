@@ -1,18 +1,27 @@
 package com.wegrow.telecaller
 
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.provider.CallLog
 import android.telephony.TelephonyManager
 import android.util.Log
+import androidx.core.app.NotificationCompat
 import com.facebook.react.bridge.Arguments
 
 class WegrowPhoneStateReceiver : BroadcastReceiver() {
     companion object {
         private const val TAG = "WegrowPhoneReceiver"
+        private const val POPUP_CHANNEL_ID = "wegrow_office_call_channel"
+        private const val POPUP_NOTIF_ID = 9005
         private var lastState = TelephonyManager.EXTRA_STATE_IDLE
         private var lastProcessedTimestamp = 0L
     }
@@ -24,14 +33,20 @@ class WegrowPhoneStateReceiver : BroadcastReceiver() {
         if (stateStr == lastState) return
 
         if (stateStr == TelephonyManager.EXTRA_STATE_IDLE) {
-            // Call has ended or was missed - wait 1.2s for Android CallLog to flush
+            // Call ended or missed - check at 1.0s and fallback at 2.2s
             Handler(Looper.getMainLooper()).postDelayed({
                 try {
                     checkAndNotifyOfficeCall(context)
                 } catch (e: Exception) {
                     Log.w(TAG, "checkAndNotifyOfficeCall error: ${e.message}")
                 }
-            }, 1200)
+            }, 1000)
+
+            Handler(Looper.getMainLooper()).postDelayed({
+                try {
+                    checkAndNotifyOfficeCall(context)
+                } catch (e: Exception) {}
+            }, 2200)
         }
         lastState = stateStr
     }
@@ -39,6 +54,7 @@ class WegrowPhoneStateReceiver : BroadcastReceiver() {
     private fun checkAndNotifyOfficeCall(context: Context) {
         val prefs = context.getSharedPreferences("wegrow_sim_prefs", Context.MODE_PRIVATE)
         val isConfigured = prefs.getBoolean("office_sim_configured", false)
+        val officeSlot = prefs.getInt("office_sim_slot", -1)
         val officeSubId = prefs.getInt("office_sim_sub_id", -1)
         val officeHandleId = prefs.getString("office_sim_handle_id", "") ?: ""
         val officeIccId = prefs.getString("office_sim_iccid", "") ?: ""
@@ -86,10 +102,11 @@ class WegrowPhoneStateReceiver : BroadcastReceiver() {
 
                 // STRICT PRIVACY FILTER: Check if this call arrived on the Office SIM
                 val matchesHandle = officeHandleId.isNotEmpty() && phoneAccountId == officeHandleId
-                val matchesSub = officeSubId != -1 && phoneAccountId.contains("$officeSubId")
-                val matchesIcc = officeIccId.isNotEmpty() && phoneAccountId.contains(officeIccId)
+                val matchesIcc = officeIccId.isNotEmpty() && (phoneAccountId == officeIccId || phoneAccountId.startsWith(officeIccId) || officeIccId.startsWith(phoneAccountId))
+                val matchesSub = officeSubId != -1 && phoneAccountId == "$officeSubId"
+                val matchesSlot = officeSlot != -1 && phoneAccountId == "$officeSlot"
 
-                if (matchesHandle || matchesSub || matchesIcc) {
+                if (matchesHandle || matchesIcc || matchesSub || matchesSlot) {
                     lastProcessedTimestamp = timestamp
                     val rawNum = if (numIdx != -1) it.getString(numIdx) ?: "" else ""
                     val durationSecs = if (durIdx != -1) it.getInt(durIdx) else 0
@@ -115,8 +132,76 @@ class WegrowPhoneStateReceiver : BroadcastReceiver() {
                         putBoolean("isOfficeSim", true)
                     }
 
-                    Log.i(TAG, "Office SIM Call detected: $rawNum ($callType, ${durationSecs}s) - emitting to React Native")
+                    Log.i(TAG, "Office SIM Call detected: $rawNum ($callType, ${durationSecs}s) - emitting and bringing form to front")
                     WegrowTelephonyModule.sendEvent("onOfficeCallLogged", map)
+
+                    // 1. Wake up screen if dimmed or sleeping
+                    try {
+                        val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+                        @Suppress("DEPRECATION")
+                        val wl = pm?.newWakeLock(
+                            PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP or PowerManager.ON_AFTER_RELEASE,
+                            "wegrow:post_call_wakeup"
+                        )
+                        wl?.acquire(3000)
+                    } catch (e: Exception) {}
+
+                    // 2. Bring WeGrow Jobz MainActivity directly to foreground over home screen / Google dialer
+                    val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)?.apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+                        putExtra("TRIGGER_OFFICE_POPUP", true)
+                        putExtra("PHONE_NUMBER", rawNum)
+                        putExtra("DURATION_SECONDS", durationSecs)
+                    }
+                    if (launchIntent != null) {
+                        try {
+                            context.startActivity(launchIntent)
+                            Log.i(TAG, "Started MainActivity to foreground for call form: $rawNum")
+                        } catch (e: Exception) {
+                            Log.w(TAG, "Could not start MainActivity directly: ${e.message}")
+                        }
+                    }
+
+                    // 3. Post High-Priority FullScreen Heads-up Notification for instant visual pop-up
+                    try {
+                        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                        if (nm != null) {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                val ch = NotificationChannel(
+                                    POPUP_CHANNEL_ID,
+                                    "Candidate Call Registration",
+                                    NotificationManager.IMPORTANCE_HIGH
+                                ).apply {
+                                    description = "Pops up candidate registration form when calls end"
+                                    enableVibration(true)
+                                    lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                                }
+                                nm.createNotificationChannel(ch)
+                            }
+
+                            val pendingIntent = PendingIntent.getActivity(
+                                context,
+                                POPUP_NOTIF_ID,
+                                launchIntent,
+                                PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0)
+                            )
+
+                            val notif = NotificationCompat.Builder(context, POPUP_CHANNEL_ID)
+                                .setSmallIcon(R.mipmap.ic_launcher)
+                                .setContentTitle("📥 Candidate Call: $rawNum")
+                                .setContentText(if (isMissed) "Missed Office SIM Call • Tap to register candidate" else "Call Ended (${durationSecs}s) • Tap to save registration")
+                                .setPriority(NotificationCompat.PRIORITY_MAX)
+                                .setCategory(NotificationCompat.CATEGORY_CALL)
+                                .setFullScreenIntent(pendingIntent, true)
+                                .setContentIntent(pendingIntent)
+                                .setAutoCancel(true)
+                                .build()
+
+                            nm.notify(POPUP_NOTIF_ID, notif)
+                        }
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Notification popup failed: ${e.message}")
+                    }
                 } else {
                     Log.d(TAG, "Personal SIM call detected (accountId: $phoneAccountId) - ignored for privacy.")
                 }

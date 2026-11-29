@@ -24,6 +24,7 @@ export const SettingsScreen: React.FC = () => {
   const [pendingCount, setPendingCount] = useState(0);
   const [availableSims, setAvailableSims] = useState<SimCardInfo[]>([]);
   const [selectedOfficeSim, setSelectedOfficeSim] = useState<OfficeSimPreference | null>(null);
+  const [hasOverlayPermission, setHasOverlayPermission] = useState(true);
 
   useEffect(() => {
     (async () => {
@@ -39,6 +40,10 @@ export const SettingsScreen: React.FC = () => {
       if (passwords[staff]) {
         setCurrentPin(passwords[staff]);
       }
+
+      // Check overlay permission
+      const hasOverlay = await TelephonyService.checkOverlayPermission();
+      setHasOverlayPermission(hasOverlay);
 
       // Load Dual-SIM Cards & Office SIM preference
       try {
@@ -274,6 +279,34 @@ export const SettingsScreen: React.FC = () => {
           <Text style={{ fontSize: 11, color: "#16A34A", fontWeight: "600" }}>
             Personal SIM Guarantee: Your personal calls are never dialed, monitored, or logged.
           </Text>
+        </View>
+      </View>
+
+      {/* Auto-Popup Over Google Dialer / Home Screen */}
+      <View style={styles.card}>
+        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+          <View style={{ flex: 1, marginRight: 8 }}>
+            <Text style={{ fontSize: 13, fontWeight: "700", color: "#1E293B" }}>Candidate Form Auto-Popup</Text>
+            <Text style={{ fontSize: 11, color: hasOverlayPermission ? "#16A34A" : "#D97706", fontWeight: "600", marginTop: 2 }}>
+              {hasOverlayPermission
+                ? "✓ Active • Pops up directly over Google Dialer / Home Screen when call ends"
+                : "⚠️ 'Display over other apps' required to pop up over Google Dialer"}
+            </Text>
+          </View>
+          {!hasOverlayPermission && (
+            <TouchableOpacity
+              style={{ backgroundColor: "#2563EB", paddingVertical: 6, paddingHorizontal: 12, borderRadius: 8 }}
+              onPress={async () => {
+                await TelephonyService.requestOverlayPermission();
+                setTimeout(async () => {
+                  const check = await TelephonyService.checkOverlayPermission();
+                  setHasOverlayPermission(check);
+                }, 1000);
+              }}
+            >
+              <Text style={{ color: "#FFFFFF", fontSize: 12, fontWeight: "700" }}>Enable</Text>
+            </TouchableOpacity>
+          )}
         </View>
       </View>
 

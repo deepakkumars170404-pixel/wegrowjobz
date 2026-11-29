@@ -25,6 +25,7 @@ import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
 import com.facebook.react.bridge.ReadableMap
+import com.facebook.react.bridge.WritableMap
 import com.facebook.react.modules.core.DeviceEventManagerModule
 import java.io.File
 
@@ -34,9 +35,13 @@ class WegrowTelephonyModule(private val reactContext: ReactApplicationContext) :
     companion object {
         private const val TAG = "WegrowTelephony"
         var reactContextInstance: ReactApplicationContext? = null
+        var pendingOfficeCall: WritableMap? = null
 
         fun sendEvent(eventName: String, params: Any?) {
             try {
+                if (eventName == "onOfficeCallLogged" && params is WritableMap) {
+                    pendingOfficeCall = params
+                }
                 reactContextInstance
                     ?.getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
                     ?.emit(eventName, params)
@@ -378,6 +383,50 @@ class WegrowTelephonyModule(private val reactContext: ReactApplicationContext) :
             promise.resolve(true)
         } catch (e: Exception) {
             promise.reject("CLEAR_SIM_ERROR", e.message)
+        }
+    }
+
+    @ReactMethod
+    fun consumePendingOfficeCall(promise: Promise) {
+        try {
+            val pending = pendingOfficeCall
+            pendingOfficeCall = null
+            promise.resolve(pending)
+        } catch (e: Exception) {
+            promise.resolve(null)
+        }
+    }
+
+    @ReactMethod
+    fun checkOverlayPermission(promise: Promise) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                promise.resolve(android.provider.Settings.canDrawOverlays(reactContext))
+            } else {
+                promise.resolve(true)
+            }
+        } catch (e: Exception) {
+            promise.resolve(false)
+        }
+    }
+
+    @ReactMethod
+    fun requestOverlayPermission(promise: Promise) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !android.provider.Settings.canDrawOverlays(reactContext)) {
+                val intent = Intent(
+                    android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:${reactContext.packageName}")
+                ).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                }
+                reactContext.startActivity(intent)
+                promise.resolve(true)
+            } else {
+                promise.resolve(true)
+            }
+        } catch (e: Exception) {
+            promise.reject("OVERLAY_ERROR", e.message)
         }
     }
 
@@ -887,10 +936,12 @@ class WegrowTelephonyModule(private val reactContext: ReactApplicationContext) :
 
                     // Strict check: if office SIM is configured, verify this call log belongs to Office SIM
                     if (isConfigured) {
+                        val officeSlot = prefs.getInt("office_sim_slot", -1)
                         val matchesHandle = officeHandleId.isNotEmpty() && phoneAccountId == officeHandleId
-                        val matchesSub = officeSubId != -1 && phoneAccountId.contains("$officeSubId")
-                        val matchesIcc = officeIccId.isNotEmpty() && phoneAccountId.contains(officeIccId)
-                        if (!matchesHandle && !matchesSub && !matchesIcc) {
+                        val matchesIcc = officeIccId.isNotEmpty() && (phoneAccountId == officeIccId || phoneAccountId.startsWith(officeIccId) || officeIccId.startsWith(phoneAccountId))
+                        val matchesSub = officeSubId != -1 && phoneAccountId == "$officeSubId"
+                        val matchesSlot = officeSlot != -1 && phoneAccountId == "$officeSlot"
+                        if (!matchesHandle && !matchesSub && !matchesIcc && !matchesSlot) {
                             continue // Skip personal SIM calls!
                         }
                     }

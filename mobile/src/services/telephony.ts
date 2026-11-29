@@ -144,6 +144,39 @@ export const TelephonyService = {
     return false;
   },
 
+  async checkOverlayPermission(): Promise<boolean> {
+    if (Platform.OS === "android" && WegrowTelephony?.checkOverlayPermission) {
+      try {
+        return await WegrowTelephony.checkOverlayPermission();
+      } catch {
+        return false;
+      }
+    }
+    return true;
+  },
+
+  async requestOverlayPermission(): Promise<boolean> {
+    if (Platform.OS === "android" && WegrowTelephony?.requestOverlayPermission) {
+      try {
+        return await WegrowTelephony.requestOverlayPermission();
+      } catch {
+        return false;
+      }
+    }
+    return true;
+  },
+
+  async consumePendingOfficeCall(): Promise<OfficeCallLoggedEvent | null> {
+    if (Platform.OS === "android" && WegrowTelephony?.consumePendingOfficeCall) {
+      try {
+        return await WegrowTelephony.consumePendingOfficeCall();
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  },
+
   async getCurrentCallState(): Promise<NativeCallStateEvent | null> {
     if (Platform.OS === "android" && WegrowTelephony?.getCurrentCallState) {
       try {
