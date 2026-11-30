@@ -20,48 +20,87 @@ export async function POST(request: NextRequest) {
 
     const sheetId = sheetIdMatch[1];
 
-    // Extract GID (Sheet tab ID), default to 0
+    // Extract GID (Sheet tab ID) if present in URL
     const gidMatch = url.match(/[#&?]gid=([0-9]+)/);
-    const gid = gidMatch ? gidMatch[1] : "0";
+    const gid = gidMatch ? gidMatch[1] : "";
 
-    // Direct Google Docs CSV Export URL
-    const exportUrl = `https://docs.google.com/spreadsheets/d/${sheetId}/export?format=csv&gid=${gid}`;
+    // Candidate export URLs in priority order:
+    // 1. Google Visualization CSV API with specific GID (most robust, handles all tab types)
+    // 2. Google Visualization CSV API default (always exports the primary active sheet tab without HTTP 400)
+    // 3. Direct Google Docs CSV Export format
+    const candidateUrls = [
+      `https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?tqx=out:csv${gid ? `&gid=${gid}` : ""}`,
+      `https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?tqx=out:csv`,
+      `https://docs.google.com/spreadsheets/d/${sheetId}/export?format=csv${gid ? `&gid=${gid}` : ""}`,
+      `https://docs.google.com/spreadsheets/d/${sheetId}/export?format=csv`,
+    ];
 
-    // Server-side fetch with follow redirect
-    const res = await fetch(exportUrl, {
-      method: "GET",
-      headers: {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko)",
-      },
-      redirect: "follow",
-    });
+    let csvText = "";
+    let isPrivate = false;
+    let lastStatus = 0;
 
-    if (!res.ok) {
-      if (res.status === 401 || res.status === 403 || res.status === 404) {
+    for (const targetUrl of candidateUrls) {
+      try {
+        const res = await fetch(targetUrl, {
+          method: "GET",
+          headers: {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko)",
+            Accept: "text/csv,text/plain,*/*",
+          },
+          redirect: "follow",
+        });
+
+        lastStatus = res.status;
+
+        if (res.status === 401 || res.status === 403) {
+          isPrivate = true;
+          continue;
+        }
+
+        if (!res.ok) {
+          continue;
+        }
+
+        const text = await res.text();
+
+        // Check if Google returned an HTML login page or auth error
+        if (
+          text.includes("<!DOCTYPE html>") ||
+          text.includes("<html") ||
+          text.includes("accounts.google.com") ||
+          text.includes("user_not_authorized") ||
+          text.includes("ServiceLogin")
+        ) {
+          isPrivate = true;
+          continue;
+        }
+
+        // If we got valid text with at least 1 line
+        if (text && text.trim().length > 0) {
+          csvText = text;
+          break;
+        }
+      } catch (fetchErr) {
+        // try next candidate URL
+      }
+    }
+
+    if (!csvText) {
+      if (isPrivate || lastStatus === 401 || lastStatus === 403) {
         return NextResponse.json(
           {
             error:
-              "Google Sheet is private or cannot be accessed. Please change Share settings to 'Anyone with the link can view' and try again.",
+              "Google Sheet is private or requires sign-in. In Google Sheets, click the 'Share' button in the top-right -> change General Access from 'Restricted' to 'Anyone with the link can view' -> and click 'Fetch Sheet' again.",
           },
           { status: 403 }
         );
       }
       return NextResponse.json(
-        { error: `Google Docs returned HTTP status ${res.status}. Please check permissions.` },
-        { status: res.status }
-      );
-    }
-
-    const csvText = await res.text();
-
-    // Check if Google returned an HTML login page instead of CSV
-    if (csvText.includes("<!DOCTYPE html>") || csvText.includes("<html") || csvText.includes("accounts.google.com")) {
-      return NextResponse.json(
         {
           error:
-            "Google Sheet requires sign-in. In Google Sheets, click 'Share' -> change 'Restricted' to 'Anyone with the link can view'.",
+            "Could not fetch Google Sheet data. Please ensure the link is correct and set to 'Anyone with the link can view'.",
         },
-        { status: 403 }
+        { status: 400 }
       );
     }
 
@@ -69,7 +108,7 @@ export async function POST(request: NextRequest) {
       success: true,
       csvText,
       sheetId,
-      gid,
+      gid: gid || "0",
     });
   } catch (err: any) {
     console.error("import-sheet error:", err);
