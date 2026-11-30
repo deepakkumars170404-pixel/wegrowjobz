@@ -234,8 +234,8 @@ export default function JobzPipelinePage() {
                 <h1 className="text-xl md:text-2xl font-bold text-slate-900 tracking-tight">
                   WeGrow Jobz Deals Pipeline
                 </h1>
-                <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100/80 text-amber-900 border border-amber-300">
-                  Stage Conversion Probabilities
+                <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-[#142B52] border border-blue-200">
+                  Candidate Stages
                 </span>
               </div>
               <p className="text-xs md:text-sm text-slate-500 mt-0.5">
@@ -388,10 +388,6 @@ export default function JobzPipelinePage() {
                     <span className="w-5 h-5 rounded-full bg-slate-100 text-slate-700 text-xs font-bold flex items-center justify-center">
                       {stageLeads.length}
                     </span>
-                  </div>
-                  <div className="flex items-center justify-between mt-2 pt-2 border-t border-slate-100 text-[11px] text-slate-500">
-                    <span>Stage Value: <b className="text-slate-800">₹{(stageSum / 1000).toFixed(0)}k</b></span>
-                    <span className="font-semibold text-slate-600">{col.probability}% Prob</span>
                   </div>
                 </div>
 
