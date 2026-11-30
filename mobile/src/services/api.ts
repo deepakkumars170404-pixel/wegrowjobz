@@ -425,7 +425,7 @@ export const ApiService = {
         ? "Admitted"
         : record.disposition;
 
-    const dateStr = new Date().toISOString().split("T")[0];
+    const dateStr = record.callDate || new Date(record.timestamp || Date.now()).toLocaleDateString("en-CA");
     const endMs = record.timestamp || Date.now();
     const durSec = typeof record.durationSeconds === "number" ? record.durationSeconds : 0;
     const startMs = endMs - durSec * 1000;
@@ -663,7 +663,22 @@ export const ApiService = {
     if (!cleanDigits || cleanDigits.length < 7) return { success: false };
 
     try {
-      const nowIso = new Date(data.timestamp || Date.now()).toISOString();
+      const startMs = data.timestamp || Date.now();
+      const dur = data.durationSeconds || 0;
+      const endMs = startMs + (dur * 1000);
+      const startDate = new Date(startMs);
+      const localDateStr = startDate.toLocaleDateString("en-CA");
+      const formatTime = (d: Date) =>
+        d.toLocaleTimeString("en-US", {
+          hour: "numeric",
+          minute: "2-digit",
+          second: "2-digit",
+          hour12: true,
+        });
+      const startTimeStr = formatTime(startDate);
+      const endTimeStr = formatTime(new Date(endMs));
+      const formattedDur = `${Math.floor(dur / 60)}m ${dur % 60}s`;
+
       const disposition: CallDisposition = data.isMissed
         ? "Not Answered"
         : data.isIncoming
@@ -689,7 +704,7 @@ export const ApiService = {
         } else {
           // Brand new candidate: create an entry so this number is NEVER lost in CRM!
           isNewCandidate = true;
-          const newLeadId = `lead-inc-${Date.now()}`;
+          const newLeadId = `lead-inc-${startMs}`;
           existingLeadId = newLeadId;
           await supabaseMobile.from("jobz_leads").insert([
             {
@@ -700,19 +715,38 @@ export const ApiService = {
               assigned_telecaller: data.callerName || "Muthumeena",
               status: "New",
               priority: "Warm",
-              notes: `Auto-captured from Office SIM (${data.callType}, duration: ${data.durationSeconds}s)`,
-              created_at: nowIso,
+              notes: `Auto-captured from Office SIM (${data.callType}, duration: ${dur}s)`,
+              created_at: new Date(startMs).toISOString(),
             },
           ]);
         }
+
+        // 2. Direct insert into Supabase jobz_calls so every call is recorded immediately
+        const autoCallId = `CR-AUTO-${startMs}`;
+        const autoCallPayload: any = {
+          id: autoCallId,
+          lead_id: existingLeadId,
+          student_name: existingName,
+          phone: cleanDigits,
+          caller_name: data.callerName || "Muthumeena",
+          call_date: localDateStr,
+          call_time: startTimeStr,
+          duration: formattedDur,
+          duration_formatted: `${dur} seconds`,
+          duration_seconds: dur,
+          from_time: startTimeStr,
+          end_time: endTimeStr,
+          outcome: data.isMissed ? "Not Attended Call" : dur > 0 ? "Attended Call" : "Not Attended Call",
+          mindset: disposition,
+          course_interested: "Office SIM Call",
+          remarks: `Auto-recorded from Office SIM (${data.callType}). Spoke for ${formattedDur} (${startTimeStr} - ${endTimeStr}).`,
+        };
+        await supabaseMobile.from("jobz_calls").upsert(autoCallPayload, { onConflict: "id" });
       }
 
-      const dur = data.durationSeconds || 0;
-      const formattedDur = `${Math.floor(dur / 60)}m ${dur % 60}s`;
-
-      // 2. Also log into local call records
+      // 3. Also log into local call records
       const callRecord: CallRecord = {
-        id: `call-auto-${Date.now()}`,
+        id: `call-auto-${startMs}`,
         leadId: existingLeadId || `inq-${cleanDigits}`,
         studentName: existingName,
         phone: cleanDigits,
@@ -720,10 +754,10 @@ export const ApiService = {
         disposition,
         durationSeconds: dur,
         formattedDuration: formattedDur,
-        callStartTime: new Date((data.timestamp || Date.now()) - (dur * 1000)).toISOString(),
-        callEndTime: nowIso,
+        callStartTime: startTimeStr,
+        callEndTime: endTimeStr,
         notes: `Office SIM ${data.isIncoming ? "Incoming" : "Call"} (${data.callType})`,
-        timestamp: data.timestamp || Date.now(),
+        timestamp: startMs,
         syncedToCrm: true,
       };
 
@@ -956,11 +990,19 @@ export const ApiService = {
   async syncStaffMembers(): Promise<string[]> {
     const cached = await StorageService.getStaffMembers();
     const staffSet = new Set<string>(cached);
-    let syncedFromServer = false;
+    const deletedStaffSet = new Set<string>();
+    let hasAuthoritativeRegistry = false;
+
+    // Load any previously known deleted staff
+    try {
+      const previouslyDeleted = await StorageService.getDeletedStaff();
+      previouslyDeleted.forEach((d) => deletedStaffSet.add(d.toLowerCase().trim()));
+    } catch {}
 
     const applyTelecallerMetadata = async (t: any) => {
       const cleanName = (t?.name || "").trim();
       if (!cleanName || cleanName.toLowerCase() === "unassigned") return;
+      if (deletedStaffSet.has(cleanName.toLowerCase())) return; // Never add deleted staff!
       staffSet.add(cleanName);
       await StorageService.saveStaffPassword(cleanName, (t.password && String(t.password).trim()) || "1234");
       if (t.avatar) {
@@ -992,20 +1034,28 @@ export const ApiService = {
           clearTimeout(timeoutId);
           if (res.ok) {
             const data = await res.json();
-            if (data && Array.isArray(data.staffNames) && data.staffNames.length > 0) {
-              staffSet.clear();
-              data.staffNames.forEach((n: string) => {
-                if (n && typeof n === "string" && n.trim().toLowerCase() !== "unassigned") {
-                  staffSet.add(n.trim());
-                }
+            if (data && Array.isArray(data.deletedStaffNames)) {
+              data.deletedStaffNames.forEach((d: string) => {
+                if (d) deletedStaffSet.add(d.toLowerCase().trim());
               });
-              syncedFromServer = true;
             }
-            if (data && Array.isArray(data.telecallers)) {
+            if (data && Array.isArray(data.telecallers) && data.telecallers.length > 0) {
+              staffSet.clear();
+              hasAuthoritativeRegistry = true;
               for (const t of data.telecallers) {
                 await applyTelecallerMetadata(t);
               }
-              syncedFromServer = true;
+            } else if (data && Array.isArray(data.staffNames) && data.staffNames.length > 0) {
+              staffSet.clear();
+              data.staffNames.forEach((n: string) => {
+                if (n && typeof n === "string" && n.trim().toLowerCase() !== "unassigned") {
+                  const trimmed = n.trim();
+                  if (!deletedStaffSet.has(trimmed.toLowerCase())) {
+                    staffSet.add(trimmed);
+                  }
+                }
+              });
+              hasAuthoritativeRegistry = true;
             }
             break;
           }
@@ -1016,46 +1066,76 @@ export const ApiService = {
     // 2. Also check Supabase Cloud (Works on 4G / Mobile Data outside office Wi-Fi!)
     if (isSupabaseReady() && supabaseMobile) {
       try {
-        // 2a. Read Authoritative Staff Directory (names, passwords, freeze status)
+        // 2a. Read Authoritative Staff Directory & Deleted Staff Blacklist
         const { data: regData, error: regErr } = await supabaseMobile
           .from("jobz_leads")
-          .select("college_name")
+          .select("college_name, notice_period")
           .eq("id", "SYS-STAFF-REGISTRY")
           .maybeSingle();
 
-        if (!regErr && regData?.college_name) {
-          try {
-            const registry = JSON.parse(regData.college_name);
-            if (Array.isArray(registry) && registry.length > 0) {
-              if (!syncedFromServer) {
+        if (!regErr && regData) {
+          // Parse Deleted Staff Blacklist from notice_period
+          if (regData.notice_period) {
+            try {
+              const deletedList = JSON.parse(regData.notice_period);
+              if (Array.isArray(deletedList)) {
+                deletedList.forEach((d: string) => {
+                  if (d) deletedStaffSet.add(String(d).toLowerCase().trim());
+                });
+              }
+            } catch {}
+          }
+
+          // Parse Active Staff Directory from college_name
+          if (regData.college_name) {
+            try {
+              const registry = JSON.parse(regData.college_name);
+              if (Array.isArray(registry) && registry.length > 0) {
                 staffSet.clear();
+                hasAuthoritativeRegistry = true;
+                for (const t of registry) {
+                  await applyTelecallerMetadata(t);
+                }
               }
-              for (const t of registry) {
-                await applyTelecallerMetadata(t);
-              }
-            }
-          } catch {}
+            } catch {}
+          }
         }
 
-        // 2b. Also check assigned_caller across jobz_leads
-        const { data, error } = await supabaseMobile
-          .from("jobz_leads")
-          .select("id, assigned_caller")
-          .not("assigned_caller", "is", null)
-          .limit(100);
+        // 2b. Only fallback to scanning assigned_caller if no registry is defined
+        if (!hasAuthoritativeRegistry) {
+          const { data, error } = await supabaseMobile
+            .from("jobz_leads")
+            .select("id, assigned_caller")
+            .not("assigned_caller", "is", null)
+            .limit(100);
 
-        if (!error && data) {
-          for (const row of data) {
-            if (row.id === "SYS-STAFF-REGISTRY") continue;
-            const name = (row.assigned_caller || "").trim();
-            if (name && name.toLowerCase() !== "unassigned") {
-              staffSet.add(name);
+          if (!error && data) {
+            for (const row of data) {
+              if (row.id === "SYS-STAFF-REGISTRY") continue;
+              const name = (row.assigned_caller || "").trim();
+              if (name && name.toLowerCase() !== "unassigned" && !deletedStaffSet.has(name.toLowerCase())) {
+                staffSet.add(name);
+              }
             }
           }
         }
       } catch {}
     }
 
+    // Explicitly prune all deleted staff members from active staff set
+    for (const member of Array.from(staffSet)) {
+      if (deletedStaffSet.has(member.toLowerCase().trim())) {
+        staffSet.delete(member);
+      }
+    }
+
+    // Always guarantee Muthumeena unless explicitly deleted
+    if (!deletedStaffSet.has("muthumeena")) {
+      staffSet.add("Muthumeena");
+    }
+
+    // Persist deleted blacklist and sanitized active staff list
+    await StorageService.saveDeletedStaff(Array.from(deletedStaffSet));
     const merged = Array.from(staffSet);
     await StorageService.saveStaffMembers(merged);
     return merged;

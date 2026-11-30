@@ -32,7 +32,7 @@ import { AppUpdateModal } from "./src/components/AppUpdateModal";
 import { Lead, StaffMember, AppMode, AttendanceRecord, CallRecord } from "./src/types";
 import { ApiService } from "./src/services/api";
 import { StorageService } from "./src/services/storage";
-import { TelephonyService } from "./src/services/telephony";
+import { TelephonyService, OfficeCallLoggedEvent } from "./src/services/telephony";
 
 type Tab = "queue" | "dialer" | "dashboard" | "settings";
 
@@ -290,12 +290,15 @@ export default function App() {
       const existingLead = await StorageService.lookupLeadUnified(cleanPhone);
 
       // 3. Open Post-Call Form / Candidate Quick Registration Form
+      const callStart = event.timestamp || Date.now();
+      const callEnd = callStart + ((event.durationSeconds || 0) * 1000);
+
       handleCallEnded({
         phoneNumber: cleanPhone,
         studentName: existingLead?.studentName || (res?.isNewCandidate ? "New Candidate" : "Job Candidate"),
         durationSeconds: event.durationSeconds,
-        startMs: event.timestamp - (event.durationSeconds * 1000),
-        endMs: event.timestamp,
+        startMs: callStart,
+        endMs: callEnd,
         lead: existingLead || (res?.leadId ? {
           id: res.leadId,
           studentName: "New Candidate",
@@ -350,8 +353,11 @@ export default function App() {
                 if (isRecent && isCallRecorded) {
                   callActuallyHappened = true;
                   exactDuration = lastLog.durationSeconds;
-                  if (lastLog.startTimestamp) startMs = lastLog.startTimestamp;
-                  if (lastLog.endTimestamp) endMs = lastLog.endTimestamp;
+                  const logTimestamp = lastLog.timestamp || 0;
+                  if (logTimestamp > 0) {
+                    startMs = logTimestamp;
+                    endMs = logTimestamp + ((exactDuration || 0) * 1000);
+                  }
 
                   // If we got a positive duration (>0), carrier log is fully written!
                   if (exactDuration > 0) {
@@ -373,7 +379,7 @@ export default function App() {
 
           const finalDuration = exactDuration !== null && exactDuration >= 0 ? exactDuration : 0;
           if (!startMs) startMs = session.startTime;
-          if (!endMs) endMs = Date.now();
+          if (!endMs) endMs = startMs + (finalDuration * 1000);
 
           const cachedLead = await StorageService.lookupLeadUnified(session.phone);
 

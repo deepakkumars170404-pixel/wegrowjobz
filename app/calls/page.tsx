@@ -146,12 +146,12 @@ export default function CallManagementPage() {
       return `${cleanPhone}_${cleanDate}_${cleanTime}`;
     };
 
-    // 1. First add direct Supabase Cloud calls
+    // 1. First add direct Supabase Cloud calls (each row in directDbCalls is an authentic distinct call)
     directDbCalls.forEach((c: any) => {
-      const idKey = c.id || `${c.phone}_${c.call_date}_${c.call_time}`;
+      const idKey = c.id || `${c.phone}_${c.call_date}_${c.call_time}_${c.duration_seconds || 0}`;
       const sigKey = makeSignature(c.phone, c.call_date, c.call_time || c.from_time);
 
-      if (!seenIds.has(idKey) && (!sigKey || !seenSignatures.has(sigKey))) {
+      if (!seenIds.has(idKey)) {
         seenIds.add(idKey);
         if (sigKey) seenSignatures.add(sigKey);
         list.push({

@@ -15,6 +15,7 @@ const KEYS = {
   STAFF_MEMBERS: "@wegrow_staff_members_dynamic",
   STAFF_STATUS: "@wegrow_staff_status",
   OFFICE_SIM: "@wegrow_office_sim",
+  DELETED_STAFF: "@wegrow_deleted_staff",
 };
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -375,14 +376,40 @@ export const StorageService = {
     } catch {}
   },
 
+  // Deleted / Removed Staff Blacklist
+  async getDeletedStaff(): Promise<string[]> {
+    try {
+      const data = await AsyncStorage.getItem(KEYS.DELETED_STAFF);
+      if (data) {
+        const list = JSON.parse(data);
+        if (Array.isArray(list)) return list;
+      }
+    } catch {}
+    return [];
+  },
+
+  async saveDeletedStaff(names: string[]): Promise<void> {
+    try {
+      const clean = Array.from(new Set(names.filter(Boolean)));
+      await AsyncStorage.setItem(KEYS.DELETED_STAFF, JSON.stringify(clean));
+    } catch {}
+  },
+
   // Dynamic Staff Members List
   async getStaffMembers(): Promise<string[]> {
     try {
+      const deleted = await StorageService.getDeletedStaff();
+      const deletedSet = new Set(deleted.map((d) => d.toLowerCase().trim()));
+
       const data = await AsyncStorage.getItem(KEYS.STAFF_MEMBERS);
       if (data) {
         const list = JSON.parse(data);
         if (Array.isArray(list) && list.length > 0) {
-          return Array.from(new Set(["Muthumeena", ...list]));
+          const filtered = list.filter((n) => n && !deletedSet.has(String(n).toLowerCase().trim()));
+          if (!deletedSet.has("muthumeena")) {
+            return Array.from(new Set(["Muthumeena", ...filtered]));
+          }
+          return Array.from(new Set(filtered));
         }
       }
     } catch {}
@@ -391,7 +418,15 @@ export const StorageService = {
 
   async saveStaffMembers(members: string[]): Promise<void> {
     try {
-      const clean = Array.from(new Set(members.filter(Boolean)));
+      const deleted = await StorageService.getDeletedStaff();
+      const deletedSet = new Set(deleted.map((d) => d.toLowerCase().trim()));
+      const clean = Array.from(
+        new Set(
+          members
+            .filter(Boolean)
+            .filter((n) => !deletedSet.has(String(n).toLowerCase().trim()))
+        )
+      );
       await AsyncStorage.setItem(KEYS.STAFF_MEMBERS, JSON.stringify(clean));
     } catch {}
   },
@@ -409,10 +444,9 @@ export const StorageService = {
   async getStaffPasswords(): Promise<Record<string, string>> {
     const defaults: Record<string, string> = {
       Muthumeena: "1234",
-      "Gopinath (HR)": "5678",
-      Vijayakumar: "9944",
-      Thavabalan: "7708",
-      Deepak: "1704",
+      "Gopinath (HR)": "1234",
+      Vijayakumar: "2004",
+      Divya: "1234",
     };
     try {
       const data = await AsyncStorage.getItem(KEYS.STAFF_PASSWORDS);
