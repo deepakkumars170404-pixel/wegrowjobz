@@ -10,17 +10,17 @@ export async function GET(request: NextRequest) {
   return NextResponse.json({
     appName: "WeGrow Telecaller & Jobz CRM",
     packageName: "com.wegrow.telecaller",
-    versionCode: 3,
-    versionName: "1.0.3",
-    releaseDate: "2026-11-19",
-    apkUrl: `http://${hostIp}:8080/WegrowJobz.apk`,
+    versionCode: 15,
+    versionName: "1.0.15",
+    releaseDate: "2026-11-30",
+    apkUrl: `https://${host.includes("localhost") || host.includes("127.0.0.1") ? host : "wegrowcrm.vercel.app"}/WegrowJobz.apk`,
     fallbackApkUrl: `${protocol}://${host}/api/download-apk`,
     forceUpdate: false,
     releaseNotes: [
-      "🕒 Live Clock & Step Adjuster: Real-time clock with +/-1s, +/-5s, +/-10s and presets",
-      "🔄 Dual Dialer Switch: Automatic WeGrow Dialer for Admission and Google Dialer for Jobz",
-      "👤 Caller Identity Chips: One-tap staff selection before saving outcome",
-      "⚡ Instant Supabase Sync: All calls saved live without offline queue"
+      "⚡ Dual-SIM Instant Route: Direct hardware slot index routing for Office SIM calls",
+      "📊 Direct Supabase Sync: Every call recorded immediately into jobz_calls",
+      "👤 Clean Staff Directory: Automatic pruning of deleted staff",
+      "🕒 Exact IST Timestamps: Native Android CallLog start and end times"
     ]
   });
 }
