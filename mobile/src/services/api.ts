@@ -8,10 +8,9 @@ export const ApiService = {
     const activeMode = await StorageService.getAppMode();
     const settings = await StorageService.getSettings();
     if (activeMode === "jobz") {
-      // In Jobz CRM, Supabase Cloud handles 100% of data. Do not fallback to Admission Vercel URL.
-      const url = settings.jobzServerUrl || "";
+      const url = settings.jobzServerUrl || "https://wegrowjobz.vercel.app";
       if (!url || url.includes("wegrowcrm.vercel.app") || url.includes("192.168.1.41")) {
-        return "";
+        return "https://wegrowjobz.vercel.app";
       }
       return url.endsWith("/") ? url.slice(0, -1) : url;
     }

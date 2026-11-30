@@ -13,7 +13,7 @@ export async function GET(request: NextRequest) {
     versionCode: 15,
     versionName: "1.0.15",
     releaseDate: "2026-11-30",
-    apkUrl: `https://${host.includes("localhost") || host.includes("127.0.0.1") ? host : "wegrowcrm.vercel.app"}/WegrowJobz.apk`,
+    apkUrl: `https://${host.includes("localhost") || host.includes("127.0.0.1") ? host : "wegrowjobz.vercel.app"}/WegrowJobz.apk`,
     fallbackApkUrl: `${protocol}://${host}/api/download-apk`,
     forceUpdate: false,
     releaseNotes: [

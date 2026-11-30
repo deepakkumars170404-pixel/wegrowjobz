@@ -19,9 +19,9 @@ const KEYS = {
 };
 
 export const DEFAULT_SETTINGS: AppSettings = {
-  crmServerUrl: "https://wegrowcrm.vercel.app",
+  crmServerUrl: "https://wegrowjobz.vercel.app",
   admissionServerUrl: "https://wegrowcrm.vercel.app",
-  jobzServerUrl: "",
+  jobzServerUrl: "https://wegrowjobz.vercel.app",
   callerName: "Muthumeena",
   autoPopupDisposition: true,
   strictSafetyBlock: true,
