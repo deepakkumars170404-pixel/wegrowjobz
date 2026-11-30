@@ -167,28 +167,18 @@ export default function JobzPipelinePage() {
     )
   );
 
-  // Pipeline Metric Calculations
+  // Pipeline Candidate Counts
   const totalPipelineCandidates = filteredLeads.length;
 
-  const totalPipelineValue = filteredLeads.reduce((acc, lead) => {
-    return acc + getCandidateDealValue(lead.preferredDomain || lead.courseInterested);
-  }, 0);
-
-  const weightedForecastRevenue = filteredLeads.reduce((acc, lead) => {
-    const stage = lead.stage || lead.status;
-    const stageObj = JOB_STAGES.find((s) => s.stage === stage) || JOB_STAGES[0];
-    const prob = stageObj ? stageObj.probability : 20;
-    const val = getCandidateDealValue(lead.preferredDomain || lead.courseInterested);
-    return acc + (val * prob) / 100;
-  }, 0);
+  const inProgressCandidates = filteredLeads.filter((l) =>
+    ["Contacted", "Interested", "Profile Sent", "Interview Scheduled", "Shortlisted"].includes(
+      l.stage || l.status
+    )
+  ).length;
 
   const placedCount = filteredLeads.filter(
     (l) => (l.stage || l.status) === "Placed"
   ).length;
-
-  const placedValue = filteredLeads
-    .filter((l) => (l.stage || l.status) === "Placed")
-    .reduce((acc, lead) => acc + getCandidateDealValue(lead.preferredDomain || lead.courseInterested), 0);
 
   // Advance to next stage helper
   const getNextStage = (currentStage: string): string | null => {
@@ -295,21 +285,21 @@ export default function JobzPipelinePage() {
         </div>
       </div>
 
-      {/* Top 3 High-Impact KPI Summary Cards (Exactly as in user design) */}
+      {/* Top 3 Candidate Summary Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {/* Total Pipeline Value */}
+        {/* Total Candidates */}
         <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs relative overflow-hidden">
           <div className="flex justify-between items-start">
             <div>
               <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                Total Pipeline Value
+                Total Candidates
               </p>
               <p className="text-2xl font-black text-slate-900 mt-2">
-                ₹{(totalPipelineValue / 100000).toFixed(2)} Lakhs
+                {totalPipelineCandidates}
               </p>
             </div>
             <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-700">
-              {totalPipelineCandidates} Candidates
+              Total Pool
             </span>
           </div>
           <div className="mt-3 flex items-center gap-1.5 text-xs text-slate-500">
@@ -318,40 +308,40 @@ export default function JobzPipelinePage() {
           </div>
         </div>
 
-        {/* Weighted Forecast Revenue */}
-        <div className="bg-white p-5 rounded-2xl border border-indigo-100 shadow-xs relative overflow-hidden">
+        {/* Active In-Progress */}
+        <div className="bg-white p-5 rounded-2xl border border-blue-100 shadow-xs relative overflow-hidden">
           <div className="flex justify-between items-start">
             <div>
-              <p className="text-xs font-semibold text-indigo-600 uppercase tracking-wider">
-                Weighted Forecast Revenue
+              <p className="text-xs font-semibold text-blue-700 uppercase tracking-wider">
+                In Screening & Interview
               </p>
-              <p className="text-2xl font-black text-indigo-950 mt-2">
-                ₹{(weightedForecastRevenue / 100000).toFixed(2)} Lakhs
+              <p className="text-2xl font-black text-[#142B52] mt-2">
+                {inProgressCandidates}
               </p>
             </div>
-            <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
-              Prob Weighted
+            <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-50 text-[#142B52] border border-blue-200">
+              In Progress
             </span>
           </div>
-          <div className="mt-3 flex items-center gap-1.5 text-xs text-indigo-600/80">
+          <div className="mt-3 flex items-center gap-1.5 text-xs text-blue-700/80">
             <TrendingUp className="w-3.5 h-3.5" />
-            <span>Expected realization based on stage % probability</span>
+            <span>Contacted, profile sent & interview scheduled</span>
           </div>
         </div>
 
-        {/* Closed-Won (Placed) */}
+        {/* Placed Candidates */}
         <div className="bg-white p-5 rounded-2xl border border-emerald-100 shadow-xs relative overflow-hidden">
           <div className="flex justify-between items-start">
             <div>
               <p className="text-xs font-semibold text-emerald-700 uppercase tracking-wider">
-                Closed-Won (Placed Candidates)
+                Successfully Placed
               </p>
               <p className="text-2xl font-black text-emerald-900 mt-2">
-                ₹{(placedValue / 100000).toFixed(2)} Lakhs
+                {placedCount}
               </p>
             </div>
             <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
-              {placedCount} Placed (100% Won)
+              Placed Candidates
             </span>
           </div>
           <div className="mt-3 flex items-center gap-1.5 text-xs text-emerald-700 font-medium">
