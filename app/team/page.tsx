@@ -536,10 +536,10 @@ export default function TeamPerformancePage() {
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {telecallers.map((caller) => {
-              const isPunched = caller.isPunchedIn !== false;
-              const punchIn = caller.punchInTime || "10:30 AM";
-              const punchOut = caller.punchOutTime || (isPunched ? "Active on Floor" : "06:00 PM");
-              const workHours = caller.workingHours || "4h 25m";
+              const isPunched = caller.isPunchedIn === true;
+              const punchIn = caller.punchInTime || "Not Punched In";
+              const punchOut = caller.punchOutTime || (isPunched ? "Active on Floor" : "—");
+              const workHours = caller.workingHours || (isPunched ? "Active" : "0h 0m");
 
               return (
                 <div
@@ -561,7 +561,7 @@ export default function TeamPerformancePage() {
                           : "bg-slate-200 text-slate-700"
                       }`}
                     >
-                      {isPunched ? "🟢 Online" : "⚪ Punched Out"}
+                      {isPunched ? "🟢 Online" : caller.punchOutTime ? "⚪ Punched Out" : "⚪ Not Punched In"}
                     </span>
                   </div>
 
