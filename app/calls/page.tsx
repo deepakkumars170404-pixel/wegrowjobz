@@ -40,11 +40,17 @@ export default function CallManagementPage() {
   const [auditRating, setAuditRating] = useState<number>(5);
   const [isSubmittingAudit, setIsSubmittingAudit] = useState(false);
 
+  const getLocalIsoDate = (offsetDays = 0) => {
+    const d = new Date();
+    d.setDate(d.getDate() + offsetDays);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  };
+
   // Filters for Audit Oversight Desk
   const [ownerStaffFilter, setOwnerStaffFilter] = useState<string>("All");
   const [ownerStatusFilter, setOwnerStatusFilter] = useState<"All" | "Attended" | "Not Attended">("All");
   const [ownerDirectionFilter, setOwnerDirectionFilter] = useState<"All" | "Incoming" | "Outgoing">("All");
-  const [ownerDateFilter, setOwnerDateFilter] = useState<string>(() => new Date().toISOString().split("T")[0]);
+  const [ownerDateFilter, setOwnerDateFilter] = useState<string>(() => getLocalIsoDate(0));
   const [ownerSearch, setOwnerSearch] = useState<string>("");
   const [directDbCalls, setDirectDbCalls] = useState<any[]>([]);
 
@@ -412,9 +418,9 @@ export default function CallManagementPage() {
             <span className="text-xs font-bold text-slate-500 mr-1">Date:</span>
             <button
               type="button"
-              onClick={() => setOwnerDateFilter(new Date().toISOString().split("T")[0])}
+              onClick={() => setOwnerDateFilter(getLocalIsoDate(0))}
               className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                ownerDateFilter === new Date().toISOString().split("T")[0]
+                ownerDateFilter === getLocalIsoDate(0)
                   ? "bg-emerald-600 text-white shadow-xs"
                   : "bg-slate-100 text-slate-700 hover:bg-slate-200"
               }`}
@@ -423,13 +429,9 @@ export default function CallManagementPage() {
             </button>
             <button
               type="button"
-              onClick={() => {
-                const y = new Date();
-                y.setDate(y.getDate() - 1);
-                setOwnerDateFilter(y.toISOString().split("T")[0]);
-              }}
+              onClick={() => setOwnerDateFilter(getLocalIsoDate(-1))}
               className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                ownerDateFilter === (() => { const y = new Date(); y.setDate(y.getDate() - 1); return y.toISOString().split("T")[0]; })()
+                ownerDateFilter === getLocalIsoDate(-1)
                   ? "bg-emerald-600 text-white shadow-xs"
                   : "bg-slate-100 text-slate-700 hover:bg-slate-200"
               }`}
