@@ -71,6 +71,32 @@ export default function TeamPerformancePage() {
   const [fromCaller, setFromCaller] = useState("");
   const [toCaller, setToCaller] = useState("");
 
+  // Live Today Attendance Map from /api/attendance
+  const [liveAttMap, setLiveAttMap] = useState<Record<string, any>>({});
+
+  React.useEffect(() => {
+    const fetchTodayAtt = () => {
+      const now = new Date();
+      const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+      fetch(`/api/attendance?date=${todayIso}`, { cache: "no-store" })
+        .then((r) => r.json())
+        .then((res) => {
+          if (res?.success && Array.isArray(res.records)) {
+            const map: Record<string, any> = {};
+            res.records.forEach((rec: any) => {
+              const key = String(rec.caller_name || "").toLowerCase().trim();
+              if (key) map[key] = rec;
+            });
+            setLiveAttMap(map);
+          }
+        })
+        .catch(() => {});
+    };
+    fetchTodayAtt();
+    const timer = setInterval(fetchTodayAtt, 15000);
+    return () => clearInterval(timer);
+  }, []);
+
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file || !avatarUploadTarget) return;
@@ -536,10 +562,27 @@ export default function TeamPerformancePage() {
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {telecallers.map((caller) => {
-              const isPunched = caller.isPunchedIn === true;
-              const punchIn = caller.punchInTime || "Not Punched In";
-              const punchOut = caller.punchOutTime || (isPunched ? "Active on Floor" : "—");
-              const workHours = caller.workingHours || (isPunched ? "Active" : "0h 0m");
+              const att = liveAttMap[String(caller.name || "").toLowerCase().trim()];
+              const isOut = att ? (att.status === "Punched Out" || Boolean(att.logout_time)) : false;
+              const isPunched = att ? !isOut : caller.isPunchedIn === true;
+              const punchIn = att?.login_time || caller.punchInTime || "Not Punched In";
+              const punchOut = att?.logout_time || caller.punchOutTime || (isPunched ? "Active on Floor" : "—");
+              let workHours = att?.working_hours_formatted || caller.workingHours;
+              if (!workHours && att && !isOut && att.login_time) {
+                const m = String(att.login_time).match(/(\d+):(\d+)(?::(\d+))?\s*(AM|PM)?/i);
+                if (m) {
+                  let h = parseInt(m[1], 10);
+                  const min = parseInt(m[2], 10);
+                  const ap = (m[4] || "").toUpperCase();
+                  if (ap === "PM" && h < 12) h += 12;
+                  if (ap === "AM" && h === 12) h = 0;
+                  const d = new Date();
+                  d.setHours(h, min, 0, 0);
+                  const diffM = Math.max(0, Math.floor((Date.now() - d.getTime()) / 60000));
+                  workHours = `${Math.floor(diffM / 60)}h ${diffM % 60}m`;
+                }
+              }
+              workHours = workHours || (isPunched ? "Active" : "0h 0m");
 
               return (
                 <div
