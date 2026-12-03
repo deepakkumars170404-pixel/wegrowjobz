@@ -439,7 +439,7 @@ export const ApiService = {
     const validStartTime =
       record.callStartTime &&
       record.callStartTime !== "11:59 AM" &&
-      record.callStartTime !== record.callEndTime
+      (durSec === 0 || record.callStartTime !== record.callEndTime)
         ? record.callStartTime
         : formatTimeWithSec(new Date(startMs));
 
