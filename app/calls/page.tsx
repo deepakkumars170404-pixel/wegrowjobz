@@ -133,6 +133,10 @@ export default function CallManagementPage() {
       };
       const fSec = parseClk(call.fromTime);
       const eSec = parseClk(call.endTime);
+      const isZeroDur = !isCallAttended(call);
+      if (isZeroDur) {
+        return !isNaN(fSec) && !isNaN(eSec) && fSec > eSec ? call.endTime : call.fromTime;
+      }
       if (!isNaN(fSec) && !isNaN(eSec) && fSec > eSec) {
         return `${call.endTime} → ${call.fromTime}`;
       }
