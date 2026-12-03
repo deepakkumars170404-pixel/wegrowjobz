@@ -43,6 +43,7 @@ export default function CallManagementPage() {
   // Filters for Audit Oversight Desk
   const [ownerStaffFilter, setOwnerStaffFilter] = useState<string>("All");
   const [ownerStatusFilter, setOwnerStatusFilter] = useState<"All" | "Attended" | "Not Attended">("All");
+  const [ownerDateFilter, setOwnerDateFilter] = useState<string>(() => new Date().toISOString().split("T")[0]);
   const [ownerSearch, setOwnerSearch] = useState<string>("");
   const [directDbCalls, setDirectDbCalls] = useState<any[]>([]);
 
@@ -220,6 +221,10 @@ export default function CallManagementPage() {
   // Filtered Calls for Audit View
   const filteredOwnerCalls = useMemo(() => {
     return allCalls.filter((c) => {
+      if (ownerDateFilter !== "All") {
+        const callDay = String(c.date || (c as any).callDate || "").slice(0, 10);
+        if (callDay !== ownerDateFilter) return false;
+      }
       if (ownerStaffFilter !== "All") {
         if (!c.callerName || !c.callerName.toLowerCase().includes(ownerStaffFilter.toLowerCase())) {
           return false;
@@ -243,7 +248,7 @@ export default function CallManagementPage() {
       }
       return true;
     });
-  }, [allCalls, ownerStaffFilter, ownerStatusFilter, ownerSearch]);
+  }, [allCalls, ownerDateFilter, ownerStaffFilter, ownerStatusFilter, ownerSearch]);
 
   const ownerTotalCalls = allCalls.length;
   const ownerAttendedCalls = allCalls.filter((c) => isCallAttended(c)).length;
@@ -358,6 +363,54 @@ export default function CallManagementPage() {
       {/* 3. Filters & Search Bar */}
       <div className="bg-white rounded-2xl p-5 border border-slate-200/90 shadow-soft space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+          {/* Date Filter (Daily Fresh Start: Defaults to Today) */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-xs font-bold text-slate-500 mr-1">Date:</span>
+            <button
+              type="button"
+              onClick={() => setOwnerDateFilter(new Date().toISOString().split("T")[0])}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                ownerDateFilter === new Date().toISOString().split("T")[0]
+                  ? "bg-emerald-600 text-white shadow-xs"
+                  : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+              }`}
+            >
+              Today
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const y = new Date();
+                y.setDate(y.getDate() - 1);
+                setOwnerDateFilter(y.toISOString().split("T")[0]);
+              }}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                ownerDateFilter === (() => { const y = new Date(); y.setDate(y.getDate() - 1); return y.toISOString().split("T")[0]; })()
+                  ? "bg-emerald-600 text-white shadow-xs"
+                  : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+              }`}
+            >
+              Yesterday
+            </button>
+            <button
+              type="button"
+              onClick={() => setOwnerDateFilter("All")}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                ownerDateFilter === "All"
+                  ? "bg-[#142B52] text-white shadow-xs"
+                  : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+              }`}
+            >
+              All Dates
+            </button>
+            <input
+              type="date"
+              value={ownerDateFilter === "All" ? "" : ownerDateFilter}
+              onChange={(e) => setOwnerDateFilter(e.target.value || "All")}
+              className="px-2.5 py-1 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800"
+            />
+          </div>
+
           {/* Staff Filter */}
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-xs font-bold text-slate-500 mr-1 flex items-center gap-1">
