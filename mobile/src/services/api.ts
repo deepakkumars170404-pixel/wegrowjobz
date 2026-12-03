@@ -793,24 +793,35 @@ export const ApiService = {
   },
 
   async syncAttendanceRecord(att: any): Promise<boolean> {
-    if (!isSupabaseReady() || !supabaseMobile) return false;
     try {
-      const activeMode = await StorageService.getAppMode();
-      const attTable = "jobz_attendance";
-
       const payload: any = {
         id: att.id || `att-${att.date}-${att.callerName}`,
         caller_name: att.callerName,
         date: att.date,
         login_time: att.loginTime,
         logout_time: att.logoutTime || null,
+        punch_in_timestamp: att.punchInTimestamp || null,
+        punch_out_timestamp: att.punchOutTimestamp || null,
         total_calls_today: att.totalCallsToday || 0,
         spoken_seconds: att.spokenSeconds || 0,
         working_hours_formatted: att.workingHoursFormatted || null,
         status: att.status || "Punched In",
         updated_at: new Date().toISOString(),
       };
-      await supabaseMobile.from(attTable).upsert(payload, { onConflict: "id" });
+
+      if (isSupabaseReady() && supabaseMobile) {
+        await supabaseMobile.from("jobz_attendance").upsert(payload, { onConflict: "id" });
+      }
+
+      // Also sync via server API route so Website Team & Reports stay 100% live
+      const baseUrl = await ApiService.getBaseUrl();
+      const targetUrl = baseUrl ? `${baseUrl}/api/attendance` : "https://wegrowjobz.vercel.app/api/attendance";
+      await fetch(targetUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      }).catch(() => {});
+
       return true;
     } catch {
       return false;

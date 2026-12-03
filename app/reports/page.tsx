@@ -78,6 +78,15 @@ export default function ReportsPage() {
     const loadAttendance = async () => {
       setAttendanceLoading(true);
       try {
+        const res = await fetch("/api/attendance", { cache: "no-store" });
+        const json = await res.json();
+        if (json?.success && Array.isArray(json.records)) {
+          setAttendanceRows(json.records);
+          setAttendanceLoading(false);
+          return;
+        }
+      } catch {}
+      try {
         if (isSupabaseConfigured() && supabase) {
           const { data } = await supabase
             .from("jobz_attendance")
@@ -513,9 +522,25 @@ export default function ReportsPage() {
 
         const calcDuration = (row: any) => {
           if (row.working_hours_formatted) return row.working_hours_formatted;
+          if (row.punch_in_timestamp && row.punch_out_timestamp) {
+            const diffMins = Math.max(0, Math.floor((Number(row.punch_out_timestamp) - Number(row.punch_in_timestamp)) / 60000));
+            return `${Math.floor(diffMins / 60)}h ${diffMins % 60}m`;
+          }
           if (!row.login_time || !row.logout_time) return row.status === "Punched In" ? "Active" : "—";
-          const s = new Date(row.login_time).getTime();
-          const e = new Date(row.logout_time).getTime();
+          const parseClock = (str: string) => {
+            const iso = new Date(str);
+            if (!isNaN(iso.getTime())) return iso.getTime();
+            const m = String(str).match(/(\d+):(\d+)(?::(\d+))?\s*(AM|PM)?/i);
+            if (!m) return NaN;
+            let h = parseInt(m[1], 10);
+            const min = parseInt(m[2], 10);
+            const ap = (m[4] || "").toUpperCase();
+            if (ap === "PM" && h < 12) h += 12;
+            if (ap === "AM" && h === 12) h = 0;
+            return (h * 60 + min) * 60000;
+          };
+          const s = parseClock(row.login_time);
+          const e = parseClock(row.logout_time);
           if (isNaN(s) || isNaN(e) || e <= s) return "—";
           const diffMins = Math.floor((e - s) / 60000);
           return `${Math.floor(diffMins / 60)}h ${diffMins % 60}m`;
