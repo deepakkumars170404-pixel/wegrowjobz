@@ -613,6 +613,30 @@ export const CRMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             );
           }
 
+          // Helper to parse old APK login_time ("2:12:20 PM") + date ("2026-12-03")
+          const calcLiveWorkHours = (match: any, isOut: boolean) => {
+            if (match.working_hours_formatted) return match.working_hours_formatted;
+            let startMs = match.punch_in_timestamp ? Number(match.punch_in_timestamp) : NaN;
+            if (isNaN(startMs) && match.login_time) {
+              const m = String(match.login_time).match(/(\d+):(\d+)(?::(\d+))?\s*(AM|PM)?/i);
+              if (m) {
+                let h = parseInt(m[1], 10);
+                const min = parseInt(m[2], 10);
+                const ap = (m[4] || "").toUpperCase();
+                if (ap === "PM" && h < 12) h += 12;
+                if (ap === "AM" && h === 12) h = 0;
+                const d = match.date ? new Date(`${match.date}T00:00:00`) : new Date();
+                d.setHours(h, min, 0, 0);
+                startMs = d.getTime();
+              }
+            }
+            if (!isNaN(startMs) && !isOut) {
+              const diffM = Math.max(0, Math.floor((Date.now() - startMs) / 60000));
+              return `${Math.floor(diffM / 60)}h ${diffM % 60}m`;
+            }
+            return isOut ? "0h 0m" : "Active";
+          };
+
           // Merge real-time Today Attendance from Supabase /api/attendance
           const todayIso = new Date().toISOString().split("T")[0];
           fetch(`/api/attendance?date=${todayIso}`, { cache: "no-store" })
@@ -630,17 +654,12 @@ export const CRMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                       return { ...t, isPunchedIn: false, punchInTime: undefined, punchOutTime: undefined, workingHours: undefined };
                     }
                     const isOut = match.status === "Punched Out" || Boolean(match.logout_time);
-                    let calcHours = match.working_hours_formatted || undefined;
-                    if (!calcHours && !isOut && match.punch_in_timestamp) {
-                      const diffM = Math.max(0, Math.floor((Date.now() - Number(match.punch_in_timestamp)) / 60000));
-                      calcHours = `${Math.floor(diffM / 60)}h ${diffM % 60}m`;
-                    }
                     return {
                       ...t,
                       isPunchedIn: !isOut,
                       punchInTime: match.login_time || undefined,
                       punchOutTime: match.logout_time || undefined,
-                      workingHours: calcHours || (isOut ? "0h 0m" : "Active"),
+                      workingHours: calcLiveWorkHours(match, isOut),
                     };
                   })
                 );
