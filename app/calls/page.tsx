@@ -43,6 +43,7 @@ export default function CallManagementPage() {
   // Filters for Audit Oversight Desk
   const [ownerStaffFilter, setOwnerStaffFilter] = useState<string>("All");
   const [ownerStatusFilter, setOwnerStatusFilter] = useState<"All" | "Attended" | "Not Attended">("All");
+  const [ownerDirectionFilter, setOwnerDirectionFilter] = useState<"All" | "Incoming" | "Outgoing">("All");
   const [ownerDateFilter, setOwnerDateFilter] = useState<string>(() => new Date().toISOString().split("T")[0]);
   const [ownerSearch, setOwnerSearch] = useState<string>("");
   const [directDbCalls, setDirectDbCalls] = useState<any[]>([]);
@@ -248,12 +249,25 @@ export default function CallManagementPage() {
     });
   }, [leads, directDbCalls]);
 
+  const getCallDirection = (c: any): "Incoming" | "Outgoing" => {
+    const rem = String(c.remarks || "").toUpperCase();
+    const name = String(c.studentName || "").toUpperCase();
+    const src = String(c.courseInterested || "").toUpperCase();
+    if (rem.includes("(INCOMING)") || rem.includes("(MISSED)") || rem.includes("(REJECTED)") || rem.includes("INCOMING") || name.startsWith("INCOMING:") || src.includes("INCOMING")) {
+      return "Incoming";
+    }
+    return "Outgoing";
+  };
+
   // Filtered Calls for Audit View
   const filteredOwnerCalls = useMemo(() => {
     return allCalls.filter((c) => {
       if (ownerDateFilter !== "All") {
         const callDay = String((c as any).date || c.callDate || "").slice(0, 10);
         if (callDay !== ownerDateFilter) return false;
+      }
+      if (ownerDirectionFilter !== "All") {
+        if (getCallDirection(c) !== ownerDirectionFilter) return false;
       }
       if (ownerStaffFilter !== "All") {
         if (!c.callerName || !c.callerName.toLowerCase().includes(ownerStaffFilter.toLowerCase())) {
@@ -278,7 +292,7 @@ export default function CallManagementPage() {
       }
       return true;
     });
-  }, [allCalls, ownerDateFilter, ownerStaffFilter, ownerStatusFilter, ownerSearch]);
+  }, [allCalls, ownerDateFilter, ownerDirectionFilter, ownerStaffFilter, ownerStatusFilter, ownerSearch]);
 
   const ownerTotalCalls = allCalls.length;
   const ownerAttendedCalls = allCalls.filter((c) => isCallAttended(c)).length;
@@ -506,6 +520,29 @@ export default function CallManagementPage() {
               );
             })}
           </div>
+
+          {/* Direction Filter: Incoming / Outgoing */}
+          <div className="flex items-center gap-1.5">
+            <span className="text-xs font-bold text-slate-500 mr-1">Type:</span>
+            {(["All", "Incoming", "Outgoing"] as const).map((dir) => (
+              <button
+                key={dir}
+                type="button"
+                onClick={() => setOwnerDirectionFilter(dir)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  ownerDirectionFilter === dir
+                    ? dir === "Incoming"
+                      ? "bg-indigo-600 text-white"
+                      : dir === "Outgoing"
+                      ? "bg-sky-600 text-white"
+                      : "bg-slate-800 text-white"
+                    : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                }`}
+              >
+                {dir === "All" ? "All" : dir === "Incoming" ? "📲 Incoming" : "📞 Outgoing"}
+              </button>
+            ))}
+          </div>
         </div>
 
         {/* Search Input */}
@@ -598,6 +635,22 @@ export default function CallManagementPage() {
 
                     {/* Right: Badges */}
                     <div className="flex flex-wrap items-center gap-2">
+                      {/* Incoming vs Outgoing Direction Badge */}
+                      {(() => {
+                        const dir = getCallDirection(call);
+                        return (
+                          <span
+                            className={`px-2.5 py-1 rounded-full text-xs font-bold border flex items-center gap-1 shadow-xs ${
+                              dir === "Incoming"
+                                ? "bg-indigo-50 text-indigo-800 border-indigo-200"
+                                : "bg-sky-50 text-sky-800 border-sky-200"
+                            }`}
+                          >
+                            <span>{dir === "Incoming" ? "📲 Incoming" : "📞 Outgoing"}</span>
+                          </span>
+                        );
+                      })()}
+
                       {/* Speaked Staff Name Badge */}
                       <span className="px-3 py-1 rounded-full text-xs font-bold bg-purple-100 text-purple-900 border border-purple-200 flex items-center gap-1.5 shadow-xs">
                         <User className="w-3.5 h-3.5 text-purple-700" />
