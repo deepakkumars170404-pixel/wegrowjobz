@@ -222,7 +222,7 @@ export default function CallManagementPage() {
   const filteredOwnerCalls = useMemo(() => {
     return allCalls.filter((c) => {
       if (ownerDateFilter !== "All") {
-        const callDay = String(c.date || (c as any).callDate || "").slice(0, 10);
+        const callDay = String((c as any).date || c.callDate || "").slice(0, 10);
         if (callDay !== ownerDateFilter) return false;
       }
       if (ownerStaffFilter !== "All") {
