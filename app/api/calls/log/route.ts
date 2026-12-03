@@ -333,7 +333,7 @@ export async function POST(request: Request) {
       try {
         const activeLead = matchedLeadIndex >= 0 ? updatedLeads[matchedLeadIndex] : updatedLeads[0];
         // 1. Upsert lead
-        await supabase.from("leads").upsert({
+        await supabase.from("jobz_leads").upsert({
           id: activeLead.id,
           student_name: activeLead.studentName,
           phone: activeLead.phone,
@@ -359,7 +359,7 @@ export async function POST(request: Request) {
         // 2. Insert call record
         const latestCall = activeLead.callHistory && activeLead.callHistory[0];
         if (latestCall) {
-          await supabase.from("calls").upsert({
+          await supabase.from("jobz_calls").upsert({
             id: latestCall.id || `cr-${Date.now()}`,
             lead_id: activeLead.id,
             student_name: latestCall.studentName || activeLead.studentName,
@@ -384,7 +384,7 @@ export async function POST(request: Request) {
 
         // 3. Upsert follow-up if scheduled
         if (nextFollowUpDate) {
-          await supabase.from("follow_ups").upsert({
+          await supabase.from("jobz_follow_ups").upsert({
             id: `fu-${activeLead.id}-${Date.now()}`,
             lead_id: activeLead.id,
             student_name: activeLead.studentName,
