@@ -120,6 +120,22 @@ export default function CallManagementPage() {
       if (call.fromTime === call.endTime) {
         return call.fromTime;
       }
+      const parseClk = (s: string) => {
+        const m = String(s).match(/(\d+):(\d+)(?::(\d+))?\s*(AM|PM)?/i);
+        if (!m) return NaN;
+        let h = parseInt(m[1], 10);
+        const min = parseInt(m[2], 10);
+        const sec = parseInt(m[3] || "0", 10);
+        const ap = (m[4] || "").toUpperCase();
+        if (ap === "PM" && h < 12) h += 12;
+        if (ap === "AM" && h === 12) h = 0;
+        return h * 3600 + min * 60 + sec;
+      };
+      const fSec = parseClk(call.fromTime);
+      const eSec = parseClk(call.endTime);
+      if (!isNaN(fSec) && !isNaN(eSec) && fSec > eSec) {
+        return `${call.endTime} → ${call.fromTime}`;
+      }
       return `${call.fromTime} → ${call.endTime}`;
     }
     if (call.callTime) {
