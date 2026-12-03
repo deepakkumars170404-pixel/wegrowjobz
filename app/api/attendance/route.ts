@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { supabase, supabaseAdmin, isSupabaseConfigured } from "@/lib/supabase";
+import { getISTDate } from "@/lib/ist";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -54,7 +55,7 @@ export async function POST(request: Request) {
   try {
     const body = await request.json();
     const callerName = String(body.caller_name || body.callerName || "").trim();
-    const date = String(body.date || new Date().toISOString().split("T")[0]).slice(0, 10);
+    const date = String(body.date || getISTDate()).slice(0, 10);
 
     if (!callerName) {
       return NextResponse.json({ success: false, error: "callerName is required" }, { status: 400, headers: corsHeaders });

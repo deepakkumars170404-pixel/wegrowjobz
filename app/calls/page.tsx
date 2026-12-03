@@ -20,6 +20,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { useCRM } from "@/context/CRMContext";
+import { getISTDate } from "@/lib/ist";
 import { CallRecord, WEGROW_STAFF_MEMBERS } from "@/types";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import { downloadStyledExcelReport } from "@/lib/excelExport";
@@ -40,11 +41,7 @@ export default function CallManagementPage() {
   const [auditRating, setAuditRating] = useState<number>(5);
   const [isSubmittingAudit, setIsSubmittingAudit] = useState(false);
 
-  const getLocalIsoDate = (offsetDays = 0) => {
-    const d = new Date();
-    d.setDate(d.getDate() + offsetDays);
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  };
+  const getLocalIsoDate = (offsetDays = 0) => getISTDate(undefined, offsetDays);
 
   // Filters for Audit Oversight Desk
   const [ownerStaffFilter, setOwnerStaffFilter] = useState<string>("All");
@@ -315,7 +312,7 @@ export default function CallManagementPage() {
       totalAttendedCalls: ownerAttendedCalls,
       totalSpokenSeconds: totalAcademySeconds,
       calls: filteredOwnerCalls,
-      fileName: `WeGrow_Jobz_Calls_Report_${new Date().toISOString().split("T")[0]}.xls`,
+      fileName: `WeGrow_Jobz_Calls_Report_${getISTDate()}.xls`,
     });
   };
 

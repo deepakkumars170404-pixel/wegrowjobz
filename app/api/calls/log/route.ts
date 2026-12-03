@@ -5,6 +5,7 @@ import { initialLeads, initialFollowUps } from "@/data/dummy-data";
 import { CallRecord, Lead, FollowUpTask } from "@/types";
 import { MobileBridge } from "@/lib/mobileBridge";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
+import { getISTDate } from "@/lib/ist";
 
 const DATA_DIR = path.join(process.cwd(), "data");
 const STORAGE_FILE = path.join(DATA_DIR, "crm_storage.json");
@@ -91,9 +92,11 @@ export async function POST(request: Request) {
     let durationSeconds = Number(body.durationSeconds) || 0;
     const endNow = new Date();
     const startNow = new Date(endNow.getTime() - Math.max(1, durationSeconds) * 1000);
-    const dateStr = endNow.toISOString().split("T")[0];
-    const fromTime = callStartTime || startNow.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-    const endTime = callEndTime || endNow.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    const dateStr = getISTDate(endNow);
+    const formatIST = (d: Date) =>
+      d.toLocaleTimeString("en-US", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: true });
+    const fromTime = callStartTime || formatIST(startNow);
+    const endTime = callEndTime || formatIST(endNow);
     const formattedDuration = formatTimer(durationSeconds);
     const durationLong = formatHumanDuration(durationSeconds);
 

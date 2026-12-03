@@ -28,6 +28,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useCRM } from "@/context/CRMContext";
+import { getISTDate } from "@/lib/ist";
 import { Telecaller } from "@/types";
 import { StaffAvatar } from "@/components/shared/StaffAvatar";
 import { compressAvatarImage } from "@/lib/utils";
@@ -76,8 +77,7 @@ export default function TeamPerformancePage() {
 
   React.useEffect(() => {
     const fetchTodayAtt = () => {
-      const now = new Date();
-      const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+      const todayIso = getISTDate();
       fetch(`/api/attendance?date=${todayIso}`, { cache: "no-store" })
         .then((r) => r.json())
         .then((res) => {

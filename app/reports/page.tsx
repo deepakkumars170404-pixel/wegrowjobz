@@ -31,6 +31,7 @@ import {
   Legend,
 } from "recharts";
 import { useCRM } from "@/context/CRMContext";
+import { getISTDate, getISTMonth } from "@/lib/ist";
 import { StaffAvatar } from "@/components/shared/StaffAvatar";
 import { formatINR } from "@/lib/utils";
 import { downloadStyledExcelReport } from "@/lib/excelExport";
@@ -66,7 +67,7 @@ export default function ReportsPage() {
   // Monthly Attendance Report state
   const [attendanceRows, setAttendanceRows] = useState<any[]>([]);
   const [attendanceLoading, setAttendanceLoading] = useState(false);
-  const [selectedMonth, setSelectedMonth] = useState(() => new Date().toISOString().slice(0, 7));
+  const [selectedMonth, setSelectedMonth] = useState(() => getISTMonth());
   const [selectedAttStaff, setSelectedAttStaff] = useState("All");
 
   useEffect(() => {
@@ -144,7 +145,7 @@ export default function ReportsPage() {
         totalAttendedCalls: totalAttended,
         totalSpokenSeconds: totalSpoken,
         calls: exportCalls,
-        fileName: `WeGrow_Jobz_${activeTab}_Report_${new Date().toISOString().split("T")[0]}.xls`,
+        fileName: `WeGrow_Jobz_${activeTab}_Report_${getISTDate()}.xls`,
       });
 
       showToast({

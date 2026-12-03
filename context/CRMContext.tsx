@@ -1,6 +1,7 @@
 "use client";
 
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from "react";
+import { getISTDate } from "@/lib/ist";
 import {
   startIndianRingbackCadence,
   stopRingbackCadence,
@@ -648,7 +649,7 @@ export const CRMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           };
 
           // Merge real-time Today Attendance from Supabase /api/attendance
-          const todayIso = new Date().toISOString().split("T")[0];
+          const todayIso = getISTDate();
           fetch(`/api/attendance?date=${todayIso}`, { cache: "no-store" })
             .then((r) => r.json())
             .then((attRes) => {
@@ -797,7 +798,7 @@ export const CRMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           "postgres_changes",
           { event: "*", schema: "public", table: "jobz_attendance" },
           () => {
-            const todayIso = new Date().toISOString().split("T")[0];
+            const todayIso = getISTDate();
             fetch(`/api/attendance?date=${todayIso}`, { cache: "no-store" })
               .then((r) => r.json())
               .then((attRes) => {
@@ -1182,7 +1183,7 @@ export const CRMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             if (currentLead) {
               const endNow = new Date();
               const startNow = new Date(endNow.getTime() - Math.max(1, finalSecs) * 1000);
-              const dateStr = endNow.toISOString().split("T")[0];
+              const dateStr = getISTDate(endNow);
               const fromTime = startNow.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
               const endTime = endNow.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
               const timeStr = fromTime;
@@ -1428,7 +1429,7 @@ export const CRMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (currentLead) {
       const endNow = new Date();
       const startNow = new Date(endNow.getTime() - Math.max(1, finalSecs) * 1000);
-      const dateStr = endNow.toISOString().split("T")[0];
+      const dateStr = getISTDate(endNow);
       const fromTime = startNow.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
       const endTime = endNow.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
       const timeStr = fromTime;
@@ -1639,7 +1640,7 @@ export const CRMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       totalSecs = parseInt(record.duration, 10) || 0;
     }
     const startNow = new Date(endNow.getTime() - Math.max(1, totalSecs) * 1000);
-    const dateStr = endNow.toISOString().split("T")[0];
+    const dateStr = getISTDate(endNow);
     const fromTime = startNow.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
     const endTime = endNow.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
     const timeStr = fromTime;
