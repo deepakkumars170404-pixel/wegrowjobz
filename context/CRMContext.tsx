@@ -228,6 +228,16 @@ export const CRMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               deduped.push(u);
             }
           }
+          // Always ensure Owner (Thavabalan) & Admin (Gopinath) from initialUsers are present
+          for (const baseUser of initialUsers) {
+            if (baseUser.role === "Owner" || baseUser.role === "Admin") {
+              const key = (baseUser.name || "").toLowerCase().trim();
+              if (key && !seen.has(key)) {
+                seen.add(key);
+                deduped.unshift(baseUser);
+              }
+            }
+          }
           localStorage.setItem("wegrow_jobz_users_v2", JSON.stringify(deduped));
           setUsers(deduped);
           const sessionUserId = sessionStorage.getItem("wegrow_current_user_id");
