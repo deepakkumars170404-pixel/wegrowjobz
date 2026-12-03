@@ -93,7 +93,17 @@ export default function CallManagementPage() {
     return false;
   };
 
-  const parseCallDurationSec = (c: { duration?: string; durationSeconds?: number; duration_seconds?: number }): number => {
+  const parseCallDurationSec = (c: { duration?: string; durationSeconds?: number; duration_seconds?: number; outcome?: string; mindset?: string; remarks?: string }): number => {
+    if (
+      c.outcome === "Not Attended Call" ||
+      c.outcome === "Missed" ||
+      c.outcome === "Missed / Cut" ||
+      c.outcome === "Not Answered" ||
+      c.mindset === "Not Answered" ||
+      (c.remarks && (c.remarks.includes("(MISSED)") || c.remarks.includes("(REJECTED)")))
+    ) {
+      return 0;
+    }
     if (typeof c.durationSeconds === "number" && c.durationSeconds >= 0) return c.durationSeconds;
     if (typeof c.duration_seconds === "number" && c.duration_seconds >= 0) return c.duration_seconds;
     const raw = String(c.duration || "").trim();
@@ -611,9 +621,9 @@ export default function CallManagementPage() {
                       </span>
 
                       {/* Spoken Duration with Exact Seconds */}
-                      <span className="px-2.5 py-1 rounded-lg font-mono font-bold text-xs bg-emerald-600 text-white shadow-xs flex items-center gap-1">
-                        <span>⏱️ {call.duration || "00:00"}</span>
-                        {typeof call.durationSeconds === "number" && call.durationSeconds > 0 && (
+                      <span className={`px-2.5 py-1 rounded-lg font-mono font-bold text-xs text-white shadow-xs flex items-center gap-1 ${attended ? "bg-emerald-600" : "bg-slate-500"}`}>
+                        <span>⏱️ {attended ? (call.duration || "00:00") : "00:00"}</span>
+                        {attended && typeof call.durationSeconds === "number" && call.durationSeconds > 0 && (
                           <span className="text-[10px] bg-emerald-800/90 px-1 py-0.5 rounded font-mono">
                             {call.durationSeconds}s
                           </span>
@@ -681,7 +691,7 @@ export default function CallManagementPage() {
                     <div className="flex items-center gap-2">
                       {call.remarks && (
                         <p className="text-slate-700 italic max-w-md truncate mr-2">
-                          &quot;{call.remarks}&quot;
+                          &quot;{!attended ? call.remarks.replace(/Spoke for [^.]+\./i, "Missed / Ringing only (0s).") : call.remarks}&quot;
                         </p>
                       )}
 
