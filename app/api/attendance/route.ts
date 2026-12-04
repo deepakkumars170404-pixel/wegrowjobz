@@ -61,19 +61,39 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, error: "callerName is required" }, { status: 400, headers: corsHeaders });
     }
 
+    const nowMs = Date.now();
+    const istTimeStr = new Date(nowMs).toLocaleTimeString("en-US", {
+      timeZone: "Asia/Kolkata",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: true,
+    });
+    const statusVal = body.status || "Punched In";
+    const punchInTs = body.punch_in_timestamp ?? body.punchInTimestamp ?? (statusVal === "Punched In" ? nowMs : null);
+    const punchOutTs = body.punch_out_timestamp ?? body.punchOutTimestamp ?? (statusVal === "Punched Out" ? nowMs : null);
+
+    let workingFmt = body.working_hours_formatted || body.workingHoursFormatted || null;
+    if (!workingFmt && statusVal === "Punched Out" && punchInTs && punchOutTs) {
+      const diffMs = Math.max(0, Number(punchOutTs) - Number(punchInTs));
+      const h = Math.floor(diffMs / 3600000);
+      const m = Math.floor((diffMs % 3600000) / 60000);
+      workingFmt = `${h} hrs ${m} mins`;
+    }
+
     const payload: Record<string, any> = {
       id: body.id || `att-${date}-${callerName}`,
       caller_name: callerName,
       date,
-      login_time: body.login_time || body.loginTime || null,
-      logout_time: body.logout_time || body.logoutTime || null,
-      punch_in_timestamp: body.punch_in_timestamp ?? body.punchInTimestamp ?? null,
-      punch_out_timestamp: body.punch_out_timestamp ?? body.punchOutTimestamp ?? null,
-      working_hours_formatted: body.working_hours_formatted || body.workingHoursFormatted || null,
+      login_time: body.login_time || body.loginTime || (statusVal === "Punched In" ? istTimeStr : null),
+      logout_time: body.logout_time || body.logoutTime || (statusVal === "Punched Out" ? istTimeStr : null),
+      punch_in_timestamp: punchInTs,
+      punch_out_timestamp: punchOutTs,
+      working_hours_formatted: workingFmt,
       total_calls_today: Number(body.total_calls_today ?? body.totalCallsToday ?? 0) || 0,
       spoken_seconds: Number(body.spoken_seconds ?? body.spokenSeconds ?? 0) || 0,
-      status: body.status || "Punched In",
-      updated_at: new Date().toISOString(),
+      status: statusVal,
+      updated_at: new Date(nowMs).toISOString(),
     };
 
     const { data, error } = await client

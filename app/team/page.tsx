@@ -74,6 +74,43 @@ export default function TeamPerformancePage() {
 
   // Live Today Attendance Map from /api/attendance
   const [liveAttMap, setLiveAttMap] = useState<Record<string, any>>({});
+  const [nowTick, setNowTick] = useState<number>(() => Date.now());
+
+  React.useEffect(() => {
+    const tickTimer = setInterval(() => setNowTick(Date.now()), 10000);
+    return () => clearInterval(tickTimer);
+  }, []);
+
+  const formatDurationMs = (diffMs: number) => {
+    const minsTotal = Math.max(0, Math.floor(diffMs / 60000));
+    const hrs = Math.floor(minsTotal / 60);
+    const mins = minsTotal % 60;
+    return hrs > 0 ? `${hrs}h ${mins}m` : `${mins}m`;
+  };
+
+  const getLiveWorkDuration = (att: any, caller: any, isOut: boolean, isPunched: boolean): string => {
+    if (att?.working_hours_formatted) return att.working_hours_formatted;
+    if (caller?.workingHours) return caller.workingHours;
+    if (att && !isOut && att.punch_in_timestamp) {
+      return formatDurationMs(nowTick - Number(att.punch_in_timestamp));
+    }
+    if (att && !isOut && att.login_time) {
+      const m = String(att.login_time).match(/(\d+):(\d+)(?::(\d+))?\s*(AM|PM)?/i);
+      if (m) {
+        let h = parseInt(m[1], 10);
+        const min = parseInt(m[2], 10);
+        const ap = (m[4] || "").toUpperCase();
+        if (ap === "PM" && h < 12) h += 12;
+        if (ap === "AM" && h === 12) h = 0;
+        const todayIst = getISTDate();
+        const istStart = new Date(`${todayIst}T${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}:00+05:30`);
+        if (!isNaN(istStart.getTime())) {
+          return formatDurationMs(nowTick - istStart.getTime());
+        }
+      }
+    }
+    return isPunched ? "Active" : "0h 0m";
+  };
 
   React.useEffect(() => {
     const fetchTodayAtt = () => {
@@ -397,6 +434,32 @@ export default function TeamPerformancePage() {
                             <span>{isActive ? "Active on Floor" : "Account Frozen / Suspended"}</span>
                           </span>
 
+                          {(() => {
+                            const att = liveAttMap[String(caller.name || "").toLowerCase().trim()];
+                            const isOut = att ? (att.status === "Punched Out" || Boolean(att.logout_time)) : false;
+                            const isPunched = att ? !isOut : caller.isPunchedIn === true;
+                            const dur = getLiveWorkDuration(att, caller, isOut, isPunched);
+                            if (isPunched && (att?.login_time || caller.punchInTime)) {
+                              return (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-blue-50 text-blue-800 border border-blue-200 block w-fit">
+                                  🟢 In: {att?.login_time || caller.punchInTime} • {dur}
+                                </span>
+                              );
+                            }
+                            if (isOut || caller.punchOutTime) {
+                              return (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200 block w-fit">
+                                  ⚪ Out: {att?.logout_time || caller.punchOutTime} ({dur})
+                                </span>
+                              );
+                            }
+                            return (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200 block w-fit">
+                                ⏳ Not Punched In
+                              </span>
+                            );
+                          })()}
+
                           {isResetPending && (
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 block w-fit">
                               <Zap className="w-3 h-3 text-amber-600 animate-pulse" />
@@ -556,7 +619,7 @@ export default function TeamPerformancePage() {
               </p>
             </div>
             <span className="text-xs font-bold text-emerald-800 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200">
-              Today: {new Date().toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric", year: "numeric" })}
+              Today (IST): {new Date().toLocaleDateString("en-US", { timeZone: "Asia/Kolkata", weekday: "long", month: "short", day: "numeric", year: "numeric" })}
             </span>
           </div>
 
@@ -567,22 +630,7 @@ export default function TeamPerformancePage() {
               const isPunched = att ? !isOut : caller.isPunchedIn === true;
               const punchIn = att?.login_time || caller.punchInTime || "Not Punched In";
               const punchOut = att?.logout_time || caller.punchOutTime || (isPunched ? "Active on Floor" : "—");
-              let workHours = att?.working_hours_formatted || caller.workingHours;
-              if (!workHours && att && !isOut && att.login_time) {
-                const m = String(att.login_time).match(/(\d+):(\d+)(?::(\d+))?\s*(AM|PM)?/i);
-                if (m) {
-                  let h = parseInt(m[1], 10);
-                  const min = parseInt(m[2], 10);
-                  const ap = (m[4] || "").toUpperCase();
-                  if (ap === "PM" && h < 12) h += 12;
-                  if (ap === "AM" && h === 12) h = 0;
-                  const d = new Date();
-                  d.setHours(h, min, 0, 0);
-                  const diffM = Math.max(0, Math.floor((Date.now() - d.getTime()) / 60000));
-                  workHours = `${Math.floor(diffM / 60)}h ${diffM % 60}m`;
-                }
-              }
-              workHours = workHours || (isPunched ? "Active" : "0h 0m");
+              const workHours = getLiveWorkDuration(att, caller, isOut, isPunched);
 
               return (
                 <div
@@ -604,7 +652,7 @@ export default function TeamPerformancePage() {
                           : "bg-slate-200 text-slate-700"
                       }`}
                     >
-                      {isPunched ? "🟢 Online" : caller.punchOutTime ? "⚪ Punched Out" : "⚪ Not Punched In"}
+                      {isPunched ? "🟢 Online" : isOut || caller.punchOutTime ? "⚪ Punched Out" : "⚪ Not Punched In"}
                     </span>
                   </div>
 
