@@ -72,7 +72,8 @@ export default function TeamPerformancePage() {
   const [fromCaller, setFromCaller] = useState("");
   const [toCaller, setToCaller] = useState("");
 
-  // Live Today Attendance Sessions Map from /api/attendance (supports multiple punch in/out per day)
+  // Live Attendance Sessions Map from /api/attendance (supports Today, Yesterday, or any specific date)
+  const [attDateFilter, setAttDateFilter] = useState<string>(() => getISTDate());
   const [liveAttMap, setLiveAttMap] = useState<Record<string, any[]>>({});
   const [nowTick, setNowTick] = useState<number>(() => Date.now());
 
@@ -126,9 +127,9 @@ export default function TeamPerformancePage() {
   };
 
   React.useEffect(() => {
-    const fetchTodayAtt = () => {
-      const todayIso = getISTDate();
-      fetch(`/api/attendance?date=${todayIso}`, { cache: "no-store" })
+    const fetchAttForDate = () => {
+      const targetDate = attDateFilter || getISTDate();
+      fetch(`/api/attendance?date=${targetDate}`, { cache: "no-store" })
         .then((r) => r.json())
         .then((res) => {
           if (res?.success && Array.isArray(res.records)) {
@@ -147,14 +148,16 @@ export default function TeamPerformancePage() {
               });
             });
             setLiveAttMap(map);
+          } else {
+            setLiveAttMap({});
           }
         })
         .catch(() => {});
     };
-    fetchTodayAtt();
-    const timer = setInterval(fetchTodayAtt, 15000);
+    fetchAttForDate();
+    const timer = setInterval(fetchAttForDate, 15000);
     return () => clearInterval(timer);
-  }, []);
+  }, [attDateFilter]);
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -642,9 +645,39 @@ export default function TeamPerformancePage() {
                 Track calling session start time, break intervals, and total active talk hours.
               </p>
             </div>
-            <span className="text-xs font-bold text-emerald-800 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200">
-              Today (IST): {new Date().toLocaleDateString("en-US", { timeZone: "Asia/Kolkata", weekday: "long", month: "short", day: "numeric", year: "numeric" })}
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setAttDateFilter(getISTDate(undefined, 0))}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  attDateFilter === getISTDate(undefined, 0)
+                    ? "bg-[#142B52] text-white"
+                    : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                }`}
+              >
+                Today
+              </button>
+              <button
+                type="button"
+                onClick={() => setAttDateFilter(getISTDate(undefined, -1))}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  attDateFilter === getISTDate(undefined, -1)
+                    ? "bg-[#142B52] text-white"
+                    : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                }`}
+              >
+                Yesterday
+              </button>
+              <input
+                type="date"
+                value={attDateFilter}
+                onChange={(e) => setAttDateFilter(e.target.value || getISTDate())}
+                className="px-2.5 py-1 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800"
+              />
+              <span className="text-xs font-bold text-emerald-800 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200">
+                Date (IST): {attDateFilter}
+              </span>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
