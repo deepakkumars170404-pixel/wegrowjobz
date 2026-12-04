@@ -46,7 +46,7 @@ export default function CallManagementPage() {
   // Filters for Audit Oversight Desk
   const [ownerStaffFilter, setOwnerStaffFilter] = useState<string>("All");
   const [ownerStatusFilter, setOwnerStatusFilter] = useState<"All" | "Attended" | "Not Attended">("All");
-  const [ownerDirectionFilter, setOwnerDirectionFilter] = useState<"All" | "Incoming" | "Outgoing">("All");
+  const [ownerDirectionFilter, setOwnerDirectionFilter] = useState<"All" | "Incoming" | "Outgoing" | "Missed">("All");
   const [ownerDateFilter, setOwnerDateFilter] = useState<string>(() => getLocalIsoDate(0));
   const [ownerSearch, setOwnerSearch] = useState<string>("");
   const [directDbCalls, setDirectDbCalls] = useState<any[]>([]);
@@ -252,11 +252,26 @@ export default function CallManagementPage() {
     });
   }, [leads, directDbCalls]);
 
-  const getCallDirection = (c: any): "Incoming" | "Outgoing" => {
+  const getCallDirection = (c: any): "Incoming" | "Outgoing" | "Missed" => {
     const rem = String(c.remarks || "").toUpperCase();
     const name = String(c.studentName || "").toUpperCase();
     const src = String(c.courseInterested || "").toUpperCase();
-    if (rem.includes("(INCOMING)") || rem.includes("(MISSED)") || rem.includes("(REJECTED)") || rem.includes("INCOMING") || name.startsWith("INCOMING:") || src.includes("INCOMING")) {
+    const attended = isCallAttended(c);
+    const isIncomingMarker =
+      rem.includes("(INCOMING)") ||
+      rem.includes("[INCOMING]") ||
+      rem.includes("INCOMING") ||
+      name.startsWith("INCOMING:") ||
+      src.includes("INCOMING");
+    if (
+      rem.includes("(MISSED)") ||
+      rem.includes("(REJECTED)") ||
+      rem.includes("[MISSED]") ||
+      (isIncomingMarker && !attended)
+    ) {
+      return "Missed";
+    }
+    if (isIncomingMarker) {
       return "Incoming";
     }
     return "Outgoing";
@@ -520,10 +535,10 @@ export default function CallManagementPage() {
             })}
           </div>
 
-          {/* Direction Filter: Incoming / Outgoing */}
-          <div className="flex items-center gap-1.5">
+          {/* Direction Filter: Incoming / Outgoing / Missed */}
+          <div className="flex items-center gap-1.5 flex-wrap">
             <span className="text-xs font-bold text-slate-500 mr-1">Type:</span>
-            {(["All", "Incoming", "Outgoing"] as const).map((dir) => (
+            {(["All", "Incoming", "Outgoing", "Missed"] as const).map((dir) => (
               <button
                 key={dir}
                 type="button"
@@ -534,11 +549,19 @@ export default function CallManagementPage() {
                       ? "bg-indigo-600 text-white"
                       : dir === "Outgoing"
                       ? "bg-sky-600 text-white"
+                      : dir === "Missed"
+                      ? "bg-rose-600 text-white"
                       : "bg-slate-800 text-white"
                     : "bg-slate-100 text-slate-700 hover:bg-slate-200"
                 }`}
               >
-                {dir === "All" ? "All" : dir === "Incoming" ? "📲 Incoming" : "📞 Outgoing"}
+                {dir === "All"
+                  ? "All"
+                  : dir === "Incoming"
+                  ? "📲 Incoming"
+                  : dir === "Outgoing"
+                  ? "📞 Outgoing"
+                  : "📵 Missed Call"}
               </button>
             ))}
           </div>
@@ -634,18 +657,26 @@ export default function CallManagementPage() {
 
                     {/* Right: Badges */}
                     <div className="flex flex-wrap items-center gap-2">
-                      {/* Incoming vs Outgoing Direction Badge */}
+                      {/* Incoming / Outgoing / Missed Direction Badge */}
                       {(() => {
                         const dir = getCallDirection(call);
                         return (
                           <span
                             className={`px-2.5 py-1 rounded-full text-xs font-bold border flex items-center gap-1 shadow-xs ${
-                              dir === "Incoming"
+                              dir === "Missed"
+                                ? "bg-rose-50 text-rose-800 border-rose-200"
+                                : dir === "Incoming"
                                 ? "bg-indigo-50 text-indigo-800 border-indigo-200"
                                 : "bg-sky-50 text-sky-800 border-sky-200"
                             }`}
                           >
-                            <span>{dir === "Incoming" ? "📲 Incoming" : "📞 Outgoing"}</span>
+                            <span>
+                              {dir === "Missed"
+                                ? "📵 Missed Call"
+                                : dir === "Incoming"
+                                ? "📲 Incoming"
+                                : "📞 Outgoing"}
+                            </span>
                           </span>
                         );
                       })()}
