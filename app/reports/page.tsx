@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import {
   BarChart3,
   Download,
@@ -33,28 +33,8 @@ import {
 import { useCRM } from "@/context/CRMContext";
 import { getISTDate, getISTMonth } from "@/lib/ist";
 import { StaffAvatar } from "@/components/shared/StaffAvatar";
-import { formatINR } from "@/lib/utils";
 import { downloadStyledExcelReport, downloadWeeklyStaffExcelReport } from "@/lib/excelExport";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
-
-const courseWiseEnquiriesData = [
-  { course: "Python Full Stack", enquiries: 345, admissions: 28, revenue: 1260000 },
-  { course: "Full Stack (MERN)", enquiries: 298, admissions: 24, revenue: 1320000 },
-  { course: "Data Science & ML", enquiries: 220, admissions: 16, revenue: 768000 },
-  { course: "Digital Marketing", enquiries: 190, admissions: 11, revenue: 352000 },
-  { course: "UI/UX Masterclass", enquiries: 115, admissions: 7, revenue: 266000 },
-  { course: "Cloud & DevOps", enquiries: 80, admissions: 3, revenue: 156000 },
-];
-
-const callingVolumeData = [
-  { day: "Mon", total: 240, connected: 185, interested: 42 },
-  { day: "Tue", total: 265, connected: 202, interested: 48 },
-  { day: "Wed", total: 250, connected: 195, interested: 45 },
-  { day: "Thu", total: 280, connected: 218, interested: 56 },
-  { day: "Fri", total: 310, connected: 245, interested: 64 },
-  { day: "Sat", total: 340, connected: 275, interested: 72 },
-  { day: "Sun", total: 110, connected: 82, interested: 18 },
-];
 
 export default function ReportsPage() {
   const { telecallers, leads, showToast } = useCRM();
@@ -175,9 +155,151 @@ export default function ReportsPage() {
     }
   };
 
+  const [dbCalls, setDbCalls] = useState<any[]>([]);
+
   useEffect(() => {
     setMounted(true);
+    if (isSupabaseConfigured() && supabase) {
+      supabase
+        .from("jobz_calls")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .limit(1000)
+        .then(({ data }) => {
+          if (Array.isArray(data)) setDbCalls(data);
+        });
+    }
   }, []);
+
+  const rangeBounds = useMemo(() => {
+    const today = getISTDate(undefined, 0);
+    if (timeRange === "Today") return { from: today, to: today };
+    if (timeRange === "This Week") return { from: getISTDate(undefined, -6), to: today };
+    if (timeRange === "This Month") return { from: `${getISTMonth()}-01`, to: today };
+    if (timeRange === "This Quarter") {
+      const m = parseInt(getISTMonth().slice(5, 7), 10);
+      const qStartMonth = String(Math.floor((m - 1) / 3) * 3 + 1).padStart(2, "0");
+      return { from: `${today.slice(0, 4)}-${qStartMonth}-01`, to: today };
+    }
+    if (timeRange === "Year to Date") return { from: `${today.slice(0, 4)}-01-01`, to: today };
+    return { from: "2000-01-01", to: "2099-12-31" };
+  }, [timeRange]);
+
+  const filteredLeads = useMemo(() => {
+    return leads.filter((l) => {
+      const d = String(l.enquiryDate || l.lastCallDate || "").slice(0, 10);
+      if (!d) return true;
+      return d >= rangeBounds.from && d <= rangeBounds.to;
+    });
+  }, [leads, rangeBounds]);
+
+  const filteredCalls = useMemo(() => {
+    return dbCalls.filter((c) => {
+      const d = String(c.call_date || "").slice(0, 10);
+      if (!d) return true;
+      return d >= rangeBounds.from && d <= rangeBounds.to;
+    });
+  }, [dbCalls, rangeBounds]);
+
+  const domainBreakdown = useMemo(() => {
+    const map: Record<string, { course: string; enquiries: number; interested: number; interview: number; placed: number }> = {};
+    filteredLeads.forEach((l) => {
+      const raw = String(l.preferredDomain || l.courseInterested || "").trim();
+      const domain = !raw || raw === "Office SIM Call" || raw === "General Enquiry" ? "General / Unspecified" : raw;
+      if (!map[domain]) map[domain] = { course: domain, enquiries: 0, interested: 0, interview: 0, placed: 0 };
+      map[domain].enquiries += 1;
+      const st = String(l.status || "").toLowerCase();
+      const stg = String(l.stage || "").toLowerCase();
+      if (st === "interested" || st === "follow-up") map[domain].interested += 1;
+      if (st.includes("interview") || stg.includes("interview")) map[domain].interview += 1;
+      if (st === "placed" || st === "enrolled" || stg === "placed") map[domain].placed += 1;
+    });
+    return Object.values(map)
+      .sort((a, b) => b.enquiries - a.enquiries)
+      .slice(0, 8);
+  }, [filteredLeads]);
+
+  const topLeadSource = useMemo(() => {
+    const counts: Record<string, number> = {};
+    filteredLeads.forEach((l) => {
+      const src = String(l.leadSource || "Direct Phone Call").trim();
+      counts[src] = (counts[src] || 0) + 1;
+    });
+    const sorted = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+    return sorted[0] || ["Direct Phone Call", 0];
+  }, [filteredLeads]);
+
+  const callingDailyChart = useMemo(() => {
+    const days: { day: string; total: number; connected: number; interested: number }[] = [];
+    for (let i = 6; i >= 0; i--) {
+      const dateStr = getISTDate(undefined, -i);
+      const dayCalls = dbCalls.filter((c) => String(c.call_date || "").slice(0, 10) === dateStr);
+      const connected = dayCalls.filter((c) => Number(c.duration_seconds || 0) > 0).length;
+      const interested = dayCalls.filter((c) => {
+        const m = String(c.mindset || c.outcome || "").toLowerCase();
+        return m.includes("interest") && !m.includes("not interest");
+      }).length;
+      days.push({
+        day: dateStr.slice(5),
+        total: dayCalls.length,
+        connected,
+        interested,
+      });
+    }
+    return days;
+  }, [dbCalls]);
+
+  const callingKpis = useMemo(() => {
+    const total = filteredCalls.length;
+    const connected = filteredCalls.filter((c) => Number(c.duration_seconds || 0) > 0).length;
+    const missed = total - connected;
+    const spokenSec = filteredCalls.reduce((s, c) => s + Number(c.duration_seconds || 0), 0);
+    const rate = total > 0 ? ((connected / total) * 100).toFixed(1) : "0.0";
+    const mins = Math.floor(spokenSec / 60);
+    const hrs = Math.floor(mins / 60);
+    const remM = mins % 60;
+    return {
+      total,
+      connected,
+      missed,
+      rate,
+      talkTime: hrs > 0 ? `${hrs}h ${remM}m` : `${mins}m ${spokenSec % 60}s`,
+    };
+  }, [filteredCalls]);
+
+  const staffPerfRows = useMemo(() => {
+    const staffNames = Array.from(new Set([...telecallers.map((t) => t.name), ...dbCalls.map((c) => c.caller_name).filter(Boolean)]));
+    return staffNames.map((name) => {
+      const tc = telecallers.find((t) => t.name.toLowerCase() === name.toLowerCase());
+      const sCalls = filteredCalls.filter((c) => String(c.caller_name || "").toLowerCase().includes(name.toLowerCase()));
+      const sAttended = sCalls.filter((c) => Number(c.duration_seconds || 0) > 0).length;
+      const sSpoken = sCalls.reduce((s, c) => s + Number(c.duration_seconds || 0), 0);
+      const sInterested = sCalls.filter((c) => {
+        const m = String(c.mindset || c.outcome || "").toLowerCase();
+        return m.includes("interest") && !m.includes("not interest");
+      }).length;
+      const sPlaced = filteredLeads.filter(
+        (l) =>
+          String(l.assignedCaller || "").toLowerCase().includes(name.toLowerCase()) &&
+          (String(l.status || "") === "Placed" || String(l.status || "") === "Admitted" || String(l.stage || "") === "Placed")
+      ).length;
+      const sAssigned = filteredLeads.filter((l) =>
+        String(l.assignedCaller || "").toLowerCase().includes(name.toLowerCase())
+      ).length;
+      return {
+        name,
+        role: tc?.role || "Telecaller",
+        avatar: tc?.avatar,
+        assignedLeads: sAssigned,
+        callsDone: sCalls.length,
+        attended: sAttended,
+        talkMins: `${Math.floor(sSpoken / 60)}m ${sSpoken % 60}s`,
+        interested: sInterested,
+        placed: sPlaced,
+        convRate: sCalls.length > 0 ? (((sInterested + sPlaced) / sCalls.length) * 100).toFixed(1) : "0.0",
+      };
+    });
+  }, [telecallers, dbCalls, filteredCalls, filteredLeads]);
 
   useEffect(() => {
     if (activeTab !== "attendance") return;
@@ -296,8 +418,9 @@ export default function ReportsPage() {
             <option value="Today">Today</option>
             <option value="This Week">This Week</option>
             <option value="This Month">This Month</option>
-            <option value="This Quarter">This Quarter (Q4 2026)</option>
-            <option value="Year to Date">Year to Date (2026)</option>
+            <option value="This Quarter">This Quarter</option>
+            <option value="Year to Date">Year to Date</option>
+            <option value="All Time">All Time</option>
           </select>
 
           {/* Export PDF */}
@@ -394,10 +517,10 @@ export default function ReportsPage() {
       {/* Tabs */}
       <div className="bg-white rounded-2xl p-2 border border-slate-200/90 shadow-soft flex flex-wrap gap-2">
         {[
-          { id: "enquiry", label: "Enquiry Reports", icon: Users },
+          { id: "enquiry", label: "Candidate / Lead Reports", icon: Users },
           { id: "calling", label: "Calling Reports", icon: PhoneCall },
-          { id: "admission", label: "Admission Reports", icon: GraduationCap },
-          { id: "performance", label: "Performance Reports", icon: TrendingUp },
+          { id: "admission", label: "Outcomes & Placements", icon: GraduationCap },
+          { id: "performance", label: "Staff Performance", icon: TrendingUp },
           { id: "attendance", label: "Monthly Attendance", icon: Calendar },
         ].map((tab) => {
           const Icon = tab.icon;
@@ -418,46 +541,52 @@ export default function ReportsPage() {
         })}
       </div>
 
-      {/* TAB 1: ENQUIRY REPORTS */}
+      {/* TAB 1: CANDIDATE / LEAD REPORTS (LIVE DB) */}
       {activeTab === "enquiry" && (
         <div className="space-y-6">
           {/* Quick Metrics */}
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 text-xs">
             <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-soft">
-              <span className="text-slate-500 font-semibold uppercase text-[10px]">Total Inbound Leads</span>
-              <h3 className="text-2xl font-bold text-slate-900 mt-1">1,248</h3>
-              <p className="text-emerald-600 font-semibold mt-1">+18.4% vs previous month</p>
+              <span className="text-slate-500 font-semibold uppercase text-[10px]">Total Candidates (DB)</span>
+              <h3 className="text-2xl font-bold text-slate-900 mt-1">{filteredLeads.length}</h3>
+              <p className="text-emerald-600 font-semibold mt-1">Period: {timeRange}</p>
             </div>
             <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-soft">
-              <span className="text-slate-500 font-semibold uppercase text-[10px]">Top Performing Course</span>
-              <h3 className="text-base font-bold text-[#142B52] mt-1">Python Full Stack</h3>
-              <p className="text-slate-400 mt-1">345 enquiries (27.6%)</p>
+              <span className="text-slate-500 font-semibold uppercase text-[10px]">Top Job Role / Domain</span>
+              <h3 className="text-base font-bold text-[#142B52] mt-1 truncate">
+                {domainBreakdown[0]?.course || "No Data"}
+              </h3>
+              <p className="text-slate-400 mt-1">
+                {domainBreakdown[0] ? `${domainBreakdown[0].enquiries} candidates` : "0 candidates"}
+              </p>
             </div>
             <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-soft">
               <span className="text-slate-500 font-semibold uppercase text-[10px]">Primary Lead Source</span>
-              <h3 className="text-base font-bold text-slate-900 mt-1">Website Organic</h3>
-              <p className="text-slate-400 mt-1">436 student forms (35%)</p>
+              <h3 className="text-base font-bold text-slate-900 mt-1 truncate">{topLeadSource[0]}</h3>
+              <p className="text-slate-400 mt-1">{topLeadSource[1]} leads</p>
             </div>
             <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-soft">
-              <span className="text-slate-500 font-semibold uppercase text-[10px]">Avg. Response Time</span>
-              <h3 className="text-2xl font-bold text-emerald-600 mt-1">14 Mins</h3>
-              <p className="text-slate-400 mt-1">SLA: Under 30 minutes</p>
+              <span className="text-slate-500 font-semibold uppercase text-[10px]">Interested / Placed</span>
+              <h3 className="text-2xl font-bold text-emerald-600 mt-1">
+                {filteredLeads.filter((l) => l.status === "Interested" || String(l.status || "") === "Placed" || String(l.status || "") === "Admitted").length}
+              </h3>
+              <p className="text-slate-400 mt-1">Active qualified pipeline</p>
             </div>
           </div>
 
-          {/* Course-wise Enquiries Chart */}
+          {/* Domain-wise Enquiries Chart */}
           <div className="bg-white rounded-2xl p-6 border border-slate-200/90 shadow-soft">
             <h3 className="font-bold text-base text-slate-900 mb-1">
-              Course-wise Enquiry Volume vs Admissions
+              Job Role / Domain Volume vs Interested &amp; Placed
             </h3>
             <p className="text-xs text-slate-500 mb-6">
-              Distribution of prospective tech students across programs
+              Live candidate breakdown from Supabase (`jobz_leads`)
             </p>
 
             <div className="h-80 w-full">
-              {mounted ? (
+              {mounted && domainBreakdown.length > 0 ? (
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={courseWiseEnquiriesData} margin={{ top: 10, right: 10, left: -10, bottom: 20 }}>
+                  <BarChart data={domainBreakdown} margin={{ top: 10, right: 10, left: -10, bottom: 20 }}>
                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
                     <XAxis dataKey="course" stroke="#64748B" fontSize={11} tickLine={false} />
                     <YAxis stroke="#64748B" fontSize={11} tickLine={false} />
@@ -470,55 +599,60 @@ export default function ReportsPage() {
                       }}
                     />
                     <Legend verticalAlign="top" align="right" wrapperStyle={{ paddingBottom: "10px" }} />
-                    <Bar dataKey="enquiries" name="Total Enquiries" fill="#142B52" radius={[6, 6, 0, 0]} />
-                    <Bar dataKey="admissions" name="Admissions Converted" fill="#D5A52B" radius={[6, 6, 0, 0]} />
+                    <Bar dataKey="enquiries" name="Total Candidates" fill="#142B52" radius={[6, 6, 0, 0]} />
+                    <Bar dataKey="interested" name="Interested" fill="#10B981" radius={[6, 6, 0, 0]} />
+                    <Bar dataKey="placed" name="Placed" fill="#D5A52B" radius={[6, 6, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
-              ) : null}
+              ) : (
+                <div className="h-full flex items-center justify-center text-xs text-slate-400">
+                  No candidate records found for {timeRange}.
+                </div>
+              )}
             </div>
           </div>
         </div>
       )}
 
-      {/* TAB 2: CALLING REPORTS */}
+      {/* TAB 2: CALLING REPORTS (LIVE DB) */}
       {activeTab === "calling" && (
         <div className="space-y-6">
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 text-xs">
             <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-soft">
-              <span className="text-slate-500 font-semibold uppercase text-[10px]">Total Dials Logged</span>
-              <h3 className="text-2xl font-bold text-slate-900 mt-1">1,800</h3>
-              <p className="text-slate-400 mt-1">Across 5 active telecallers</p>
+              <span className="text-slate-500 font-semibold uppercase text-[10px]">Total Calls Logged</span>
+              <h3 className="text-2xl font-bold text-slate-900 mt-1">{callingKpis.total}</h3>
+              <p className="text-slate-400 mt-1">Across {telecallers.length} active staff</p>
             </div>
             <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-soft">
-              <span className="text-slate-500 font-semibold uppercase text-[10px]">Total Connected Calls</span>
-              <h3 className="text-2xl font-bold text-indigo-700 mt-1">1,402</h3>
-              <p className="text-emerald-600 font-semibold mt-1">77.8% connection rate</p>
+              <span className="text-slate-500 font-semibold uppercase text-[10px]">Connected / Attended</span>
+              <h3 className="text-2xl font-bold text-indigo-700 mt-1">{callingKpis.connected}</h3>
+              <p className="text-emerald-600 font-semibold mt-1">{callingKpis.rate}% connection rate</p>
             </div>
             <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-soft">
-              <span className="text-slate-500 font-semibold uppercase text-[10px]">Missed / Unanswered</span>
-              <h3 className="text-2xl font-bold text-slate-600 mt-1">398</h3>
-              <p className="text-slate-400 mt-1">Queued for retry callback</p>
+              <span className="text-slate-500 font-semibold uppercase text-[10px]">Missed / Not Answered</span>
+              <h3 className="text-2xl font-bold text-rose-600 mt-1">{callingKpis.missed}</h3>
+              <p className="text-slate-400 mt-1">0s / Ringing / Rejected</p>
             </div>
             <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-soft">
-              <span className="text-slate-500 font-semibold uppercase text-[10px]">Avg Calls / Caller / Day</span>
-              <h3 className="text-2xl font-bold text-[#142B52] mt-1">52.4</h3>
-              <p className="text-emerald-600 font-semibold mt-1">Above target (50/day)</p>
+              <span className="text-slate-500 font-semibold uppercase text-[10px]">Total Talk Time</span>
+              <h3 className="text-2xl font-bold text-[#142B52] mt-1">{callingKpis.talkTime}</h3>
+              <p className="text-emerald-600 font-semibold mt-1">Verified SIM duration</p>
             </div>
           </div>
 
           {/* Daily Calling Volume Trend */}
           <div className="bg-white rounded-2xl p-6 border border-slate-200/90 shadow-soft">
             <h3 className="font-bold text-base text-slate-900 mb-1">
-              Calling Volume & Lead Engagement Trend
+              Last 7 Days Calling Volume (Live DB)
             </h3>
             <p className="text-xs text-slate-500 mb-6">
-              Daily calling activity breakdown
+              Daily total calls, connected calls, and interested outcomes from `jobz_calls`
             </p>
 
             <div className="h-80 w-full">
               {mounted ? (
                 <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={callingVolumeData}>
+                  <AreaChart data={callingDailyChart}>
                     <defs>
                       <linearGradient id="totalColor" x1="0" y1="0" x2="0" y2="1">
                         <stop offset="5%" stopColor="#142B52" stopOpacity={0.3} />
@@ -540,8 +674,9 @@ export default function ReportsPage() {
                       }}
                     />
                     <Legend verticalAlign="top" align="right" wrapperStyle={{ paddingBottom: "10px" }} />
-                    <Area type="monotone" dataKey="total" name="Total Calls Dialed" stroke="#142B52" fill="url(#totalColor)" strokeWidth={2} />
+                    <Area type="monotone" dataKey="total" name="Total Calls" stroke="#142B52" fill="url(#totalColor)" strokeWidth={2} />
                     <Area type="monotone" dataKey="connected" name="Connected Calls" stroke="#D5A52B" fill="url(#connColor)" strokeWidth={2} />
+                    <Area type="monotone" dataKey="interested" name="Interested" stroke="#10B981" fillOpacity={0} strokeWidth={2} />
                   </AreaChart>
                 </ResponsiveContainer>
               ) : null}
@@ -550,79 +685,98 @@ export default function ReportsPage() {
         </div>
       )}
 
-      {/* TAB 3: ADMISSION REPORTS */}
-      {activeTab === "admission" && (
-        <div className="space-y-6">
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 text-xs">
-            <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-soft">
-              <span className="text-slate-500 font-semibold uppercase text-[10px]">Total Admissions Won</span>
-              <h3 className="text-2xl font-bold text-emerald-700 mt-1">89 Students</h3>
-              <p className="text-emerald-600 font-semibold mt-1">+24.2% month-on-month</p>
-            </div>
-            <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-soft">
-              <span className="text-slate-500 font-semibold uppercase text-[10px]">Gross Fee Booked</span>
-              <h3 className="text-2xl font-bold text-slate-900 mt-1">₹43,25,000</h3>
-              <p className="text-slate-400 mt-1">INR Course Revenue</p>
-            </div>
-            <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-soft">
-              <span className="text-slate-500 font-semibold uppercase text-[10px]">Conversion Ratio</span>
-              <h3 className="text-2xl font-bold text-[#D5A52B] mt-1">7.13%</h3>
-              <p className="text-slate-400 mt-1">Enquiry to Paid Admission</p>
-            </div>
-            <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-soft">
-              <span className="text-slate-500 font-semibold uppercase text-[10px]">Avg Fee / Student</span>
-              <h3 className="text-2xl font-bold text-slate-900 mt-1">₹48,595</h3>
-              <p className="text-slate-400 mt-1">Average order value</p>
-            </div>
-          </div>
+      {/* TAB 3: OUTCOMES & PLACEMENTS (LIVE DB) */}
+      {activeTab === "admission" && (() => {
+        const interestedTotal = filteredLeads.filter((l) => l.status === "Interested").length;
+        const interviewTotal = filteredLeads.filter(
+          (l) => String(l.status || "").includes("Interview") || String(l.stage || "").includes("Interview")
+        ).length;
+        const placedTotal = filteredLeads.filter(
+          (l) => String(l.status || "") === "Placed" || String(l.status || "") === "Admitted" || String(l.stage || "") === "Placed"
+        ).length;
+        const convPct = filteredLeads.length > 0 ? ((placedTotal / filteredLeads.length) * 100).toFixed(1) : "0.0";
 
-          {/* Revenue Breakdown Table */}
-          <div className="bg-white rounded-2xl p-6 border border-slate-200/90 shadow-soft">
-            <h3 className="font-bold text-base text-slate-900 mb-4">
-              Program-wise Admission & Tuition Revenue Breakdown
-            </h3>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className="border-b border-slate-200 text-slate-500 uppercase text-[10px] tracking-wider font-semibold">
-                    <th className="py-2.5 px-3">Course Name</th>
-                    <th className="py-2.5 px-3">Enquiries</th>
-                    <th className="py-2.5 px-3">Admissions</th>
-                    <th className="py-2.5 px-3">Conversion %</th>
-                    <th className="py-2.5 px-3 text-right">Fee Revenue Generated</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {courseWiseEnquiriesData.map((row) => (
-                    <tr key={row.course} className="hover:bg-slate-50">
-                      <td className="py-3 px-3 font-bold text-slate-800">{row.course}</td>
-                      <td className="py-3 px-3 text-slate-600">{row.enquiries}</td>
-                      <td className="py-3 px-3 font-bold text-emerald-700">{row.admissions}</td>
-                      <td className="py-3 px-3 font-semibold text-[#142B52]">
-                        {((row.admissions / row.enquiries) * 100).toFixed(1)}%
-                      </td>
-                      <td className="py-3 px-3 text-right font-extrabold text-slate-900">
-                        {formatINR(row.revenue)}
-                      </td>
+        return (
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 text-xs">
+              <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-soft">
+                <span className="text-slate-500 font-semibold uppercase text-[10px]">Total Placed / Joined</span>
+                <h3 className="text-2xl font-bold text-emerald-700 mt-1">{placedTotal} Candidates</h3>
+                <p className="text-slate-400 mt-1">From {filteredLeads.length} total leads</p>
+              </div>
+              <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-soft">
+                <span className="text-slate-500 font-semibold uppercase text-[10px]">Interview Scheduled</span>
+                <h3 className="text-2xl font-bold text-indigo-700 mt-1">{interviewTotal}</h3>
+                <p className="text-slate-400 mt-1">Active interview pipeline</p>
+              </div>
+              <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-soft">
+                <span className="text-slate-500 font-semibold uppercase text-[10px]">Interested Candidates</span>
+                <h3 className="text-2xl font-bold text-slate-900 mt-1">{interestedTotal}</h3>
+                <p className="text-slate-400 mt-1">Ready for screening</p>
+              </div>
+              <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-soft">
+                <span className="text-slate-500 font-semibold uppercase text-[10px]">Placement Ratio</span>
+                <h3 className="text-2xl font-bold text-[#D5A52B] mt-1">{convPct}%</h3>
+                <p className="text-slate-400 mt-1">Lead to Placed</p>
+              </div>
+            </div>
+
+            {/* Domain-wise Outcome Breakdown Table */}
+            <div className="bg-white rounded-2xl p-6 border border-slate-200/90 shadow-soft">
+              <h3 className="font-bold text-base text-slate-900 mb-4">
+                Job Role / Domain Pipeline Breakdown (Live DB)
+              </h3>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-200 text-slate-500 uppercase text-[10px] tracking-wider font-semibold">
+                      <th className="py-2.5 px-3">Job Role / Domain</th>
+                      <th className="py-2.5 px-3">Total Candidates</th>
+                      <th className="py-2.5 px-3">Interested</th>
+                      <th className="py-2.5 px-3">Interview Scheduled</th>
+                      <th className="py-2.5 px-3">Placed</th>
+                      <th className="py-2.5 px-3 text-right">Placement %</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {domainBreakdown.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="py-8 text-center text-slate-400">
+                          No candidate data found for {timeRange}.
+                        </td>
+                      </tr>
+                    ) : (
+                      domainBreakdown.map((row) => (
+                        <tr key={row.course} className="hover:bg-slate-50">
+                          <td className="py-3 px-3 font-bold text-slate-800">{row.course}</td>
+                          <td className="py-3 px-3 text-slate-600">{row.enquiries}</td>
+                          <td className="py-3 px-3 font-bold text-indigo-700">{row.interested}</td>
+                          <td className="py-3 px-3 font-bold text-amber-700">{row.interview}</td>
+                          <td className="py-3 px-3 font-bold text-emerald-700">{row.placed}</td>
+                          <td className="py-3 px-3 text-right font-extrabold text-[#142B52]">
+                            {row.enquiries > 0 ? ((row.placed / row.enquiries) * 100).toFixed(1) : "0.0"}%
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
-      {/* TAB 4: PERFORMANCE REPORTS */}
+      {/* TAB 4: PERFORMANCE REPORTS (LIVE DB) */}
       {activeTab === "performance" && (
         <div className="bg-white rounded-2xl p-6 border border-slate-200/90 shadow-soft space-y-4">
           <div className="flex items-center justify-between pb-3 border-b border-slate-100">
             <div>
               <h3 className="font-bold text-base text-slate-900">
-                Individual Counsellor Performance Audit
+                Individual Staff Performance Audit (Live DB)
               </h3>
               <p className="text-xs text-slate-500">
-                Targets, calling speed, follow-up diligence, and student conversions
+                Calls logged, talk time, interested outcomes &amp; placements for {timeRange}
               </p>
             </div>
           </div>
@@ -634,37 +788,31 @@ export default function ReportsPage() {
                   <th className="py-3 px-3">Telecaller Name</th>
                   <th className="py-3 px-3">Role</th>
                   <th className="py-3 px-3">Assigned Leads</th>
-                  <th className="py-3 px-3">Calls Done</th>
-                  <th className="py-3 px-3">Follow-ups Completed</th>
-                  <th className="py-3 px-3">Interested Leads</th>
-                  <th className="py-3 px-3">Admissions Won</th>
-                  <th className="py-3 px-3 text-right">Conv. Rate</th>
+                  <th className="py-3 px-3">Calls Logged</th>
+                  <th className="py-3 px-3">Attended Calls</th>
+                  <th className="py-3 px-3">Talk Time</th>
+                  <th className="py-3 px-3">Interested</th>
+                  <th className="py-3 px-3">Placed</th>
+                  <th className="py-3 px-3 text-right">Interest/Placed %</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {telecallers.map((t) => (
-                  <tr key={t.id} className="hover:bg-slate-50">
+                {staffPerfRows.map((t) => (
+                  <tr key={t.name} className="hover:bg-slate-50">
                     <td className="py-3 px-3">
                       <div className="flex items-center gap-2">
-                        <StaffAvatar
-                          name={t.name}
-                          avatarUrl={t.avatar}
-                          size={28}
-                        />
+                        <StaffAvatar name={t.name} avatarUrl={t.avatar} size={28} />
                         <span className="font-bold text-slate-900">{t.name}</span>
                       </div>
                     </td>
                     <td className="py-3 px-3 text-slate-500">{t.role}</td>
                     <td className="py-3 px-3 font-semibold text-slate-700">{t.assignedLeads}</td>
-                    <td className="py-3 px-3 font-semibold text-[#142B52]">
-                      {t.callsCompleted} / {t.dailyTarget}
-                    </td>
-                    <td className="py-3 px-3 text-slate-600">{t.followUpsCompleted}</td>
-                    <td className="py-3 px-3 font-bold text-indigo-700">{t.interestedLeads}</td>
-                    <td className="py-3 px-3 font-bold text-emerald-700">{t.admissionsGenerated}</td>
-                    <td className="py-3 px-3 text-right font-extrabold text-[#142B52]">
-                      {t.conversionRate}%
-                    </td>
+                    <td className="py-3 px-3 font-semibold text-[#142B52]">{t.callsDone}</td>
+                    <td className="py-3 px-3 text-emerald-700 font-semibold">{t.attended}</td>
+                    <td className="py-3 px-3 font-mono text-slate-700">{t.talkMins}</td>
+                    <td className="py-3 px-3 font-bold text-indigo-700">{t.interested}</td>
+                    <td className="py-3 px-3 font-bold text-emerald-700">{t.placed}</td>
+                    <td className="py-3 px-3 text-right font-extrabold text-[#142B52]">{t.convRate}%</td>
                   </tr>
                 ))}
               </tbody>
