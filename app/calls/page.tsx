@@ -23,10 +23,10 @@ import { useCRM } from "@/context/CRMContext";
 import { getISTDate } from "@/lib/ist";
 import { CallRecord, WEGROW_STAFF_MEMBERS } from "@/types";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
-import { downloadStyledExcelReport } from "@/lib/excelExport";
+import { downloadStyledExcelReport, downloadWeeklyStaffExcelReport } from "@/lib/excelExport";
 
 export default function CallManagementPage() {
-  const { leads, activeUserRole, auditCallRecord } = useCRM();
+  const { leads, telecallers, activeUserRole, auditCallRecord } = useCRM();
 
   const isSupervisor =
     activeUserRole === "Owner" ||
@@ -319,6 +319,49 @@ export default function CallManagementPage() {
     return allCalls.reduce((acc, c) => acc + parseCallDurationSec(c), 0);
   }, [allCalls]);
 
+  const dynamicStaffList = useMemo(() => {
+    const map = new Map<string, string>();
+    const addName = (raw?: string) => {
+      const n = String(raw || "").trim();
+      if (!n || n.toLowerCase() === "staff" || n.toLowerCase() === "unknown") return;
+      const key = n.toLowerCase();
+      if (!map.has(key)) map.set(key, n);
+    };
+    WEGROW_STAFF_MEMBERS.forEach(addName);
+    (telecallers || []).forEach((t) => addName(t.name));
+    allCalls.forEach((c) => addName(c.callerName));
+    return Array.from(map.values());
+  }, [telecallers, allCalls]);
+
+  const handleDownloadWeeklyStaff = async (staffName: string) => {
+    const toDate = getISTDate(undefined, 0);
+    const fromDate = getISTDate(undefined, -6);
+    let attRecords: any[] = [];
+    try {
+      const res = await fetch("/api/attendance", { cache: "no-store" });
+      const json = await res.json();
+      if (json?.success && Array.isArray(json.records)) {
+        attRecords = json.records.filter((r: any) => {
+          const d = String(r.date || "").slice(0, 10);
+          const n = String(r.caller_name || "").toLowerCase();
+          return d >= fromDate && d <= toDate && n.includes(staffName.toLowerCase());
+        });
+      }
+    } catch {}
+    const staffCalls = allCalls.filter((c) => {
+      const d = String((c as any).date || c.callDate || "").slice(0, 10);
+      const n = String(c.callerName || "").toLowerCase();
+      return d >= fromDate && d <= toDate && n.includes(staffName.toLowerCase());
+    });
+    downloadWeeklyStaffExcelReport({
+      staffName,
+      fromDate,
+      toDate,
+      attendanceRecords: attRecords,
+      calls: staffCalls,
+    });
+  };
+
   const handleExportExcel = () => {
     downloadStyledExcelReport({
       reportTitle: "WEGROW JOBZ CRM - TELECALLING AUDIT REPORT",
@@ -351,7 +394,7 @@ export default function CallManagementPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={handleExportExcel}
@@ -359,6 +402,17 @@ export default function CallManagementPage() {
           >
             <span>📊 Daily Excel Report</span>
           </button>
+          {dynamicStaffList.map((staff) => (
+            <button
+              key={`wk-${staff}`}
+              type="button"
+              onClick={() => handleDownloadWeeklyStaff(staff)}
+              className="flex items-center gap-1 px-3 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 rounded-xl text-xs font-bold transition-all shadow-xs active:scale-95 cursor-pointer"
+              title={`Download last 7 days Attendance + Calls Excel for ${staff}`}
+            >
+              <span>📥 {staff} Weekly (.xls)</span>
+            </button>
+          ))}
           <span className="text-xs font-bold text-slate-700 bg-slate-100 px-3.5 py-2 rounded-xl border border-slate-200">
             {ownerTotalCalls} Calls Recorded
           </span>
@@ -486,9 +540,11 @@ export default function CallManagementPage() {
             >
               All Staff ({ownerTotalCalls})
             </button>
-            {WEGROW_STAFF_MEMBERS.map((staff) => {
-              const count = allCalls.filter((c) => c.callerName && c.callerName.includes(staff)).length;
-              const isSelected = ownerStaffFilter === staff;
+            {dynamicStaffList.map((staff) => {
+              const count = allCalls.filter(
+                (c) => c.callerName && c.callerName.toLowerCase().includes(staff.toLowerCase())
+              ).length;
+              const isSelected = ownerStaffFilter.toLowerCase() === staff.toLowerCase();
               return (
                 <button
                   key={staff}

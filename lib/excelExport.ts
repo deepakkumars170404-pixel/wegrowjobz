@@ -9,6 +9,8 @@
  * - Zebra row striping & clean borders
  */
 
+import { getISTDate } from "./ist";
+
 export function downloadStyledExcelReport(params: {
   fileName?: string;
   reportTitle: string;
@@ -19,7 +21,7 @@ export function downloadStyledExcelReport(params: {
   totalSpokenSeconds: number;
   calls: any[];
 }) {
-  const today = params.reportDate || new Date().toISOString().split("T")[0];
+  const today = params.reportDate || getISTDate();
 
   const cleanStr = (val: any) =>
     String(val || "")
@@ -222,6 +224,314 @@ export function downloadStyledExcelReport(params: {
   const a = document.createElement("a");
   a.href = url;
   a.download = params.fileName || `WeGrow_Jobz_Calls_Report_${today}.xls`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+/**
+ * Generates a color-coded Weekly Staff Report (.xls) containing:
+ * - Weekly KPI Summary (Attendance Days, Working Hours, Calls, Interested, Interview/Placed, Talk Time)
+ * - Table 1: Day-by-day Attendance (From -> To)
+ * - Table 2: Complete Color-Coded Call Logs for that Staff & Week
+ */
+export function downloadWeeklyStaffExcelReport(params: {
+  staffName: string;
+  fromDate: string;
+  toDate: string;
+  attendanceRecords: any[];
+  calls: any[];
+  fileName?: string;
+}) {
+  const cleanStr = (val: any) =>
+    String(val || "")
+      .replace(/[\u202F\u00A0]/g, " ")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .trim();
+
+  const formatSec = (total: number) => {
+    const mins = Math.floor(total / 60);
+    const secs = total % 60;
+    if (mins >= 60) {
+      const hrs = Math.floor(mins / 60);
+      const remMins = mins % 60;
+      return `${hrs}h ${remMins}m ${secs}s`;
+    }
+    return `${mins}m ${secs}s`;
+  };
+
+  const formatDurationMs = (ms: number) => {
+    const totalMins = Math.max(0, Math.floor(ms / 60000));
+    const h = Math.floor(totalMins / 60);
+    const m = totalMins % 60;
+    return `${h}h ${m}m`;
+  };
+
+  // Build list of dates from fromDate -> toDate
+  const dateList: string[] = [];
+  const startD = new Date(`${params.fromDate}T00:00:00+05:30`);
+  const endD = new Date(`${params.toDate}T00:00:00+05:30`);
+  if (!isNaN(startD.getTime()) && !isNaN(endD.getTime())) {
+    const cur = new Date(startD.getTime());
+    let guard = 0;
+    while (cur.getTime() <= endD.getTime() && guard < 31) {
+      dateList.push(getISTDate(cur));
+      cur.setTime(cur.getTime() + 86400000);
+      guard++;
+    }
+  }
+
+  // Group attendance sessions by date
+  const attByDate: Record<string, any[]> = {};
+  params.attendanceRecords.forEach((r) => {
+    const d = String(r.date || "").slice(0, 10);
+    if (!d) return;
+    if (!attByDate[d]) attByDate[d] = [];
+    attByDate[d].push(r);
+  });
+
+  // Group calls by date
+  const callsByDate: Record<string, any[]> = {};
+  params.calls.forEach((c) => {
+    const d = String(c.callDate || c.call_date || c.date || "").slice(0, 10);
+    if (!d) return;
+    if (!callsByDate[d]) callsByDate[d] = [];
+    callsByDate[d].push(c);
+  });
+
+  let presentDays = 0;
+  let totalWorkMs = 0;
+
+  const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const attRowsHtml = dateList
+    .map((dateStr, idx) => {
+      const sessions = (attByDate[dateStr] || []).slice().sort((a, b) => {
+        const ta = Number(a.punch_in_timestamp || new Date(a.created_at || 0).getTime() || 0);
+        const tb = Number(b.punch_in_timestamp || new Date(b.created_at || 0).getTime() || 0);
+        return ta - tb;
+      });
+      const dayCalls = callsByDate[dateStr] || [];
+      const daySpoken = dayCalls.reduce((s, c) => s + Number(c.durationSeconds ?? c.duration_seconds ?? 0), 0);
+      const dayObj = new Date(`${dateStr}T00:00:00+05:30`);
+      const dayLabel = !isNaN(dayObj.getTime()) ? dayNames[dayObj.getUTCDay() === undefined ? dayObj.getDay() : new Date(dayObj.getTime() + 19800000).getUTCDay()] : "";
+
+      const isPresent = sessions.length > 0 || dayCalls.length > 0;
+      if (isPresent) presentDays++;
+
+      let dayWorkMs = 0;
+      sessions.forEach((s) => {
+        if (s.punch_in_timestamp && s.punch_out_timestamp) {
+          dayWorkMs += Math.max(0, Number(s.punch_out_timestamp) - Number(s.punch_in_timestamp));
+        } else if (s.working_hours_formatted) {
+          const hm = String(s.working_hours_formatted).match(/(\d+)\s*h.*?(\d+)\s*m/i);
+          if (hm) dayWorkMs += (parseInt(hm[1], 10) * 60 + parseInt(hm[2], 10)) * 60000;
+        }
+      });
+      totalWorkMs += dayWorkMs;
+
+      const firstIn = sessions[0]?.login_time || "-";
+      const lastSess = sessions[sessions.length - 1];
+      const lastOut = lastSess?.logout_time || (lastSess?.status === "Punched In" ? "Active (No Punch Out)" : "-");
+      const workStr =
+        dayWorkMs > 0
+          ? formatDurationMs(dayWorkMs)
+          : lastSess?.working_hours_formatted || (sessions.length > 0 ? "Active" : "-");
+
+      const statusLabel = sessions.length > 0 ? "Present" : dayCalls.length > 0 ? "Calls Only (No Punch)" : "Absent / Off";
+      const statusBg = sessions.length > 0 ? "#DCFCE7" : dayCalls.length > 0 ? "#FEF3C7" : "#FEE2E2";
+      const statusColor = sessions.length > 0 ? "#15803D" : dayCalls.length > 0 ? "#B45309" : "#B91C1C";
+      const rowBg = idx % 2 === 0 ? "#FFFFFF" : "#F8FAFC";
+
+      return `
+      <tr style="background-color: ${rowBg};">
+        <td style="text-align: center; white-space: nowrap; font-weight: 600; mso-number-format: 'yyyy-mm-dd';">${dateStr}</td>
+        <td style="text-align: center; font-weight: 600; color: #475569;">${dayLabel}</td>
+        <td style="text-align: center; background-color: ${statusBg}; color: ${statusColor}; font-weight: bold;">${statusLabel}</td>
+        <td style="text-align: center; color: #047857; font-weight: 600; mso-number-format: '\\@';">${cleanStr(firstIn)}</td>
+        <td style="text-align: center; color: #B91C1C; font-weight: 600; mso-number-format: '\\@';">${cleanStr(lastOut)}</td>
+        <td style="text-align: center; font-weight: 600;">${sessions.length}</td>
+        <td style="text-align: center; font-weight: bold; color: #5B21B6; mso-number-format: '\\@';">${cleanStr(workStr)}</td>
+        <td style="text-align: center; font-weight: bold; color: #1E3A8A;">${dayCalls.length}</td>
+        <td style="text-align: center; font-weight: 600; color: #065F46; mso-number-format: '\\@';">${formatSec(daySpoken)}</td>
+      </tr>`;
+    })
+    .join("");
+
+  // Compute call KPIs
+  let attendedCount = 0;
+  let missedCount = 0;
+  let interestedCount = 0;
+  let interviewOrPlacedCount = 0;
+  let totalSpokenSec = 0;
+
+  const callRowsHtml = params.calls
+    .map((c, idx) => {
+      const durSec = Number(c.durationSeconds ?? c.duration_seconds ?? 0);
+      totalSpokenSec += durSec;
+      const outcome = cleanStr(c.outcome || (durSec > 0 ? "Attended Call" : "Not Attended Call"));
+      const isAttended =
+        durSec > 0 ||
+        (outcome.toLowerCase().includes("attended") && !outcome.toLowerCase().includes("not attended"));
+      if (isAttended) attendedCount++;
+
+      const remUpper = String(c.remarks || c.notes || "").toUpperCase();
+      const nameUpper = String(c.studentName || c.student_name || "").toUpperCase();
+      const isIncoming =
+        remUpper.includes("(INCOMING)") ||
+        remUpper.includes("[INCOMING]") ||
+        remUpper.includes("INCOMING") ||
+        nameUpper.startsWith("INCOMING:");
+      const isMissed =
+        remUpper.includes("(MISSED)") ||
+        remUpper.includes("(REJECTED)") ||
+        remUpper.includes("[MISSED]") ||
+        (isIncoming && !isAttended);
+      if (isMissed) missedCount++;
+
+      const typeLabel = isMissed ? "Missed Call" : isIncoming ? "Incoming" : "Outgoing";
+      const typeBg = isMissed ? "#FFE4E6" : isIncoming ? "#E0E7FF" : "#E0F2FE";
+      const typeColor = isMissed ? "#BE123C" : isIncoming ? "#3730A3" : "#0369A1";
+
+      const disposition = cleanStr(c.disposition || c.mindset || outcome);
+      const lowerDisp = disposition.toLowerCase();
+      if (lowerDisp.includes("interest") && !lowerDisp.includes("not interest")) interestedCount++;
+      if (lowerDisp.includes("interview") || lowerDisp.includes("shortlist") || lowerDisp.includes("placed")) {
+        interviewOrPlacedCount++;
+      }
+
+      let dispBg = "#F1F5F9";
+      let dispColor = "#334155";
+      if ((lowerDisp.includes("interest") && !lowerDisp.includes("not interest")) || lowerDisp.includes("shortlist") || lowerDisp.includes("placed")) {
+        dispBg = "#DCFCE7";
+        dispColor = "#15803D";
+      } else if (lowerDisp.includes("interview") || lowerDisp.includes("scheduled")) {
+        dispBg = "#DBEAFE";
+        dispColor = "#1D4ED8";
+      } else if (lowerDisp.includes("later") || lowerDisp.includes("callback") || lowerDisp.includes("follow") || lowerDisp.includes("busy")) {
+        dispBg = "#FEF3C7";
+        dispColor = "#B45309";
+      } else if (lowerDisp.includes("not") || lowerDisp.includes("reject") || lowerDisp.includes("lost") || lowerDisp.includes("missed")) {
+        dispBg = "#FEE2E2";
+        dispColor = "#B91C1C";
+      }
+
+      const statusBg = isAttended ? "#D1FAE5" : "#FEE2E2";
+      const statusColor = isAttended ? "#065F46" : "#991B1B";
+      const rowBg = idx % 2 === 0 ? "#FFFFFF" : "#F8FAFC";
+
+      const phone = cleanStr(c.phone || c.studentPhone || "");
+      const date = cleanStr(c.callDate || c.call_date || c.date || "");
+      const student = cleanStr(c.studentName || c.student_name || "Candidate");
+      const startTime = cleanStr(c.callStartTime || c.callTime || c.call_time || "");
+      const durFormatted = cleanStr(c.formattedDuration || c.duration || (durSec > 0 ? formatSec(durSec) : "0s"));
+      const domain = cleanStr(c.preferredDomain || c.courseInterested || c.studentCourse || "");
+      const nextFu = cleanStr(c.nextFollowUpDate || c.next_follow_up_date || "");
+      const remarks = cleanStr(c.notes || c.remarks || "");
+
+      return `
+      <tr style="background-color: ${rowBg};">
+        <td style="text-align: center;">${idx + 1}</td>
+        <td style="text-align: center; white-space: nowrap; mso-number-format: 'yyyy-mm-dd';">${date}</td>
+        <td style="text-align: center; white-space: nowrap; mso-number-format: '\\@';">${startTime}</td>
+        <td style="font-weight: 600; color: #0F172A; mso-number-format: '\\@';">${student}</td>
+        <td style="text-align: center; font-family: Consolas, monospace; font-weight: bold; mso-number-format: '\\@';">${phone}</td>
+        <td style="text-align: center; background-color: ${typeBg}; color: ${typeColor}; font-weight: bold;">${typeLabel}</td>
+        <td style="text-align: center; font-weight: 600; color: #047857; mso-number-format: '\\@';">${durFormatted}</td>
+        <td style="text-align: center; background-color: ${statusBg}; color: ${statusColor}; font-weight: bold;">${outcome}</td>
+        <td style="text-align: center; background-color: ${dispBg}; color: ${dispColor}; font-weight: bold;">${disposition}</td>
+        <td style="mso-number-format: '\\@';">${domain}</td>
+        <td style="text-align: center; white-space: nowrap; color: #4338CA; font-weight: 600; mso-number-format: 'yyyy-mm-dd';">${nextFu || "-"}</td>
+        <td style="font-size: 10pt; color: #475569; mso-number-format: '\\@';">${remarks}</td>
+      </tr>`;
+    })
+    .join("");
+
+  const html = `
+<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+<head>
+  <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+  <style>
+    body { font-family: 'Segoe UI', Calibri, Arial, sans-serif; font-size: 11pt; }
+    table { border-collapse: collapse; width: 100%; margin-bottom: 18px; }
+    th, td { border: 1px solid #CBD5E1; padding: 7px 10px; font-size: 10.5pt; vertical-align: middle; }
+    .banner { background-color: #142B52; color: #FFFFFF; font-size: 15pt; font-weight: bold; text-align: center; height: 42px; }
+    .sub-banner { background-color: #1E3A8A; color: #E0E7FF; font-size: 10pt; text-align: center; height: 24px; }
+    .sec-title { background-color: #0F172A; color: #FFFFFF; font-size: 11.5pt; font-weight: bold; padding: 8px 12px; }
+    .th-col { background-color: #1E293B; color: #FFFFFF; font-weight: bold; text-align: center; white-space: nowrap; }
+  </style>
+</head>
+<body>
+  <table>
+    <tr>
+      <td colspan="12" class="banner">WEGROW JOBZ CRM — WEEKLY STAFF REPORT (${cleanStr(params.staffName).toUpperCase()})</td>
+    </tr>
+    <tr>
+      <td colspan="12" class="sub-banner">Period: ${params.fromDate} to ${params.toDate} (IST) &nbsp;|&nbsp; Generated: ${getISTDate()} &nbsp;|&nbsp; Telecaller: ${cleanStr(params.staffName)}</td>
+    </tr>
+    <tr>
+      <td colspan="2" style="background-color: #DBEAFE; color: #1E40AF; font-weight: bold; text-align: center;">Present Days: ${presentDays} / ${dateList.length}</td>
+      <td colspan="2" style="background-color: #EDE9FE; color: #5B21B6; font-weight: bold; text-align: center;">Work Hours: ${formatDurationMs(totalWorkMs)}</td>
+      <td colspan="2" style="background-color: #F1F5F9; color: #0F172A; font-weight: bold; text-align: center;">Total Calls: ${params.calls.length}</td>
+      <td colspan="2" style="background-color: #DCFCE7; color: #15803D; font-weight: bold; text-align: center;">Attended: ${attendedCount} | Missed: ${missedCount}</td>
+      <td colspan="2" style="background-color: #D1FAE5; color: #065F46; font-weight: bold; text-align: center;">Interested: ${interestedCount} | Interview/Placed: ${interviewOrPlacedCount}</td>
+      <td colspan="2" style="background-color: #FEF3C7; color: #B45309; font-weight: bold; text-align: center;">Talk Time: ${formatSec(totalSpokenSec)}</td>
+    </tr>
+  </table>
+
+  <table>
+    <tr><td colspan="9" class="sec-title">1. WEEKLY ATTENDANCE SUMMARY (${params.fromDate} to ${params.toDate})</td></tr>
+    <thead>
+      <tr>
+        <th class="th-col">Date</th>
+        <th class="th-col">Day</th>
+        <th class="th-col">Status</th>
+        <th class="th-col">First Punch In</th>
+        <th class="th-col">Last Punch Out</th>
+        <th class="th-col">Sessions</th>
+        <th class="th-col">Working Hours</th>
+        <th class="th-col">Calls Logged</th>
+        <th class="th-col">Talk Time</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${attRowsHtml}
+    </tbody>
+  </table>
+
+  <table>
+    <tr><td colspan="12" class="sec-title">2. DETAILED CALL LOGS (${params.calls.length} CALLS)</td></tr>
+    <thead>
+      <tr>
+        <th class="th-col">#</th>
+        <th class="th-col">Date</th>
+        <th class="th-col">Time (IST)</th>
+        <th class="th-col">Candidate Name</th>
+        <th class="th-col">Phone</th>
+        <th class="th-col">Call Type</th>
+        <th class="th-col">Duration</th>
+        <th class="th-col">Outcome</th>
+        <th class="th-col">Mindset / Status</th>
+        <th class="th-col">Job Role</th>
+        <th class="th-col">Next Follow-up</th>
+        <th class="th-col">Remarks</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${callRowsHtml || `<tr><td colspan="12" style="text-align: center; color: #64748B;">No calls recorded for ${cleanStr(params.staffName)} in this period.</td></tr>`}
+    </tbody>
+  </table>
+</body>
+</html>`.trim();
+
+  const blob = new Blob([html], { type: "application/vnd.ms-excel;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = params.fileName || `WeGrow_${params.staffName.replace(/\s+/g, "_")}_Weekly_Report_${params.fromDate}_to_${params.toDate}.xls`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
