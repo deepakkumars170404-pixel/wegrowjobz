@@ -72,8 +72,8 @@ export default function TeamPerformancePage() {
   const [fromCaller, setFromCaller] = useState("");
   const [toCaller, setToCaller] = useState("");
 
-  // Live Today Attendance Map from /api/attendance
-  const [liveAttMap, setLiveAttMap] = useState<Record<string, any>>({});
+  // Live Today Attendance Sessions Map from /api/attendance (supports multiple punch in/out per day)
+  const [liveAttMap, setLiveAttMap] = useState<Record<string, any[]>>({});
   const [nowTick, setNowTick] = useState<number>(() => Date.now());
 
   React.useEffect(() => {
@@ -88,13 +88,9 @@ export default function TeamPerformancePage() {
     return hrs > 0 ? `${hrs}h ${mins}m` : `${mins}m`;
   };
 
-  const getLiveWorkDuration = (att: any, caller: any, isOut: boolean, isPunched: boolean): string => {
-    if (att?.working_hours_formatted) return att.working_hours_formatted;
-    if (caller?.workingHours) return caller.workingHours;
-    if (att && !isOut && att.punch_in_timestamp) {
-      return formatDurationMs(nowTick - Number(att.punch_in_timestamp));
-    }
-    if (att && !isOut && att.login_time) {
+  const getSessionStartMs = (att: any): number | null => {
+    if (att?.punch_in_timestamp) return Number(att.punch_in_timestamp);
+    if (att?.login_time) {
       const m = String(att.login_time).match(/(\d+):(\d+)(?::(\d+))?\s*(AM|PM)?/i);
       if (m) {
         let h = parseInt(m[1], 10);
@@ -104,11 +100,28 @@ export default function TeamPerformancePage() {
         if (ap === "AM" && h === 12) h = 0;
         const todayIst = getISTDate();
         const istStart = new Date(`${todayIst}T${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}:00+05:30`);
-        if (!isNaN(istStart.getTime())) {
-          return formatDurationMs(nowTick - istStart.getTime());
-        }
+        if (!isNaN(istStart.getTime())) return istStart.getTime();
       }
     }
+    return null;
+  };
+
+  const getSessionDurationMs = (att: any): number => {
+    const startMs = getSessionStartMs(att);
+    if (!startMs) return 0;
+    const isOut = att.status === "Punched Out" || Boolean(att.logout_time);
+    const endMs = isOut && att.punch_out_timestamp ? Number(att.punch_out_timestamp) : isOut ? startMs : nowTick;
+    return Math.max(0, endMs - startMs);
+  };
+
+  const getTotalWorkDuration = (sessions: any[], caller: any, isOut: boolean, isPunched: boolean): string => {
+    if (sessions.length > 0) {
+      const totalMs = sessions.reduce((acc, s) => acc + getSessionDurationMs(s), 0);
+      if (totalMs > 0) return formatDurationMs(totalMs);
+      const latest = sessions[sessions.length - 1];
+      if (latest?.working_hours_formatted) return latest.working_hours_formatted;
+    }
+    if (caller?.workingHours) return caller.workingHours;
     return isPunched ? "Active" : "0h 0m";
   };
 
@@ -119,10 +132,19 @@ export default function TeamPerformancePage() {
         .then((r) => r.json())
         .then((res) => {
           if (res?.success && Array.isArray(res.records)) {
-            const map: Record<string, any> = {};
+            const map: Record<string, any[]> = {};
             res.records.forEach((rec: any) => {
               const key = String(rec.caller_name || "").toLowerCase().trim();
-              if (key) map[key] = rec;
+              if (!key) return;
+              if (!map[key]) map[key] = [];
+              map[key].push(rec);
+            });
+            Object.keys(map).forEach((k) => {
+              map[k].sort((a, b) => {
+                const ta = Number(a.punch_in_timestamp || new Date(a.created_at || 0).getTime() || 0);
+                const tb = Number(b.punch_in_timestamp || new Date(b.created_at || 0).getTime() || 0);
+                return ta - tb;
+              });
             });
             setLiveAttMap(map);
           }
@@ -435,21 +457,23 @@ export default function TeamPerformancePage() {
                           </span>
 
                           {(() => {
-                            const att = liveAttMap[String(caller.name || "").toLowerCase().trim()];
+                            const sessions = liveAttMap[String(caller.name || "").toLowerCase().trim()] || [];
+                            const att = sessions.length > 0 ? sessions[sessions.length - 1] : null;
                             const isOut = att ? (att.status === "Punched Out" || Boolean(att.logout_time)) : false;
                             const isPunched = att ? !isOut : caller.isPunchedIn === true;
-                            const dur = getLiveWorkDuration(att, caller, isOut, isPunched);
+                            const dur = getTotalWorkDuration(sessions, caller, isOut, isPunched);
+                            const sessBadge = sessions.length > 1 ? ` (${sessions.length}x)` : "";
                             if (isPunched && (att?.login_time || caller.punchInTime)) {
                               return (
                                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-blue-50 text-blue-800 border border-blue-200 block w-fit">
-                                  🟢 In: {att?.login_time || caller.punchInTime} • {dur}
+                                  🟢 In: {att?.login_time || caller.punchInTime} • {dur}{sessBadge}
                                 </span>
                               );
                             }
                             if (isOut || caller.punchOutTime) {
                               return (
                                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200 block w-fit">
-                                  ⚪ Out: {att?.logout_time || caller.punchOutTime} ({dur})
+                                  ⚪ Out: {att?.logout_time || caller.punchOutTime} ({dur}){sessBadge}
                                 </span>
                               );
                             }
@@ -625,12 +649,14 @@ export default function TeamPerformancePage() {
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {telecallers.map((caller) => {
-              const att = liveAttMap[String(caller.name || "").toLowerCase().trim()];
+              const sessions = liveAttMap[String(caller.name || "").toLowerCase().trim()] || [];
+              const firstAtt = sessions.length > 0 ? sessions[0] : null;
+              const att = sessions.length > 0 ? sessions[sessions.length - 1] : null;
               const isOut = att ? (att.status === "Punched Out" || Boolean(att.logout_time)) : false;
               const isPunched = att ? !isOut : caller.isPunchedIn === true;
-              const punchIn = att?.login_time || caller.punchInTime || "Not Punched In";
+              const punchIn = firstAtt?.login_time || caller.punchInTime || "Not Punched In";
               const punchOut = att?.logout_time || caller.punchOutTime || (isPunched ? "Active on Floor" : "—");
-              const workHours = getLiveWorkDuration(att, caller, isOut, isPunched);
+              const workHours = getTotalWorkDuration(sessions, caller, isOut, isPunched);
 
               return (
                 <div
@@ -668,9 +694,31 @@ export default function TeamPerformancePage() {
                   </div>
 
                   <div className="flex items-center justify-between text-[11px] bg-white p-2 rounded-xl border border-slate-200">
-                    <span className="text-slate-500 font-medium">Logged Working Time:</span>
+                    <span className="text-slate-500 font-medium">
+                      Total Working Time{sessions.length > 1 ? ` (${sessions.length} sessions)` : ""}:
+                    </span>
                     <span className="font-bold text-purple-700 font-mono">{workHours}</span>
                   </div>
+
+                  {sessions.length > 0 && (
+                    <div className="bg-white p-2.5 rounded-xl border border-slate-200 space-y-1">
+                      <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
+                        Today&apos;s Punch Sessions ({sessions.length})
+                      </span>
+                      {sessions.map((s: any, idx: number) => {
+                        const sOut = s.status === "Punched Out" || Boolean(s.logout_time);
+                        const sDur = formatDurationMs(getSessionDurationMs(s));
+                        return (
+                          <div key={s.id || idx} className="flex items-center justify-between text-[10px] text-slate-700 border-t border-slate-100 pt-1">
+                            <span className="font-semibold">
+                              #{idx + 1} {s.login_time || "—"} → {sOut ? (s.logout_time || "Out") : "🟢 Active"}
+                            </span>
+                            <span className="font-mono font-bold text-slate-600">{sDur}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               );
             })}
