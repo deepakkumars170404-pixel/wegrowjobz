@@ -313,11 +313,12 @@ export default function CallManagementPage() {
   }, [allCalls, ownerDateFilter, ownerDirectionFilter, ownerStaffFilter, ownerStatusFilter, ownerSearch]);
 
   const ownerTotalCalls = allCalls.length;
-  const ownerAttendedCalls = allCalls.filter((c) => isCallAttended(c)).length;
-  const ownerNotAttendedCalls = ownerTotalCalls - ownerAttendedCalls;
-  const totalAcademySeconds = useMemo(() => {
-    return allCalls.reduce((acc, c) => acc + parseCallDurationSec(c), 0);
-  }, [allCalls]);
+  const filteredTotalCalls = filteredOwnerCalls.length;
+  const filteredAttendedCalls = useMemo(() => filteredOwnerCalls.filter((c) => isCallAttended(c)).length, [filteredOwnerCalls]);
+  const filteredNotAttendedCalls = filteredTotalCalls - filteredAttendedCalls;
+  const filteredSpokenSeconds = useMemo(() => {
+    return filteredOwnerCalls.reduce((acc, c) => acc + parseCallDurationSec(c), 0);
+  }, [filteredOwnerCalls]);
 
   const dynamicStaffList = useMemo(() => {
     const map = new Map<string, string>();
@@ -366,9 +367,9 @@ export default function CallManagementPage() {
     downloadStyledExcelReport({
       reportTitle: "WEGROW JOBZ CRM - TELECALLING AUDIT REPORT",
       staffName: ownerStaffFilter,
-      totalCalls: filteredOwnerCalls.length,
-      totalAttendedCalls: ownerAttendedCalls,
-      totalSpokenSeconds: totalAcademySeconds,
+      totalCalls: filteredTotalCalls,
+      totalAttendedCalls: filteredAttendedCalls,
+      totalSpokenSeconds: filteredSpokenSeconds,
       calls: filteredOwnerCalls,
       fileName: `WeGrow_Jobz_Calls_Report_${getISTDate()}.xls`,
     });
@@ -419,15 +420,19 @@ export default function CallManagementPage() {
         </div>
       </div>
 
-      {/* 2. Top 5 Executive KPI Cards including Total Talk Time */}
+      {/* 2. Top 5 Executive KPI Cards (Dynamic from DB & Selected Filters) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         <div className="bg-white rounded-2xl p-5 border border-slate-200/90 shadow-soft space-y-1">
-          <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Total Academy Calls</span>
+          <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Total Calls</span>
           <div className="flex items-baseline justify-between">
-            <span className="text-2xl font-black text-[#142B52]">{ownerTotalCalls}</span>
-            <span className="text-xs font-semibold text-slate-500">All Telecallers</span>
+            <span className="text-2xl font-black text-[#142B52]">{filteredTotalCalls}</span>
+            <span className="text-xs font-semibold text-slate-500">
+              {ownerStaffFilter === "All" ? "All Staff" : ownerStaffFilter}
+            </span>
           </div>
-          <p className="text-[11px] text-slate-400">Total calls recorded across CRM</p>
+          <p className="text-[11px] text-slate-400">
+            {ownerDateFilter === "All" ? "All dates" : `Date: ${ownerDateFilter}`}
+          </p>
         </div>
 
         <div className="bg-white rounded-2xl p-5 border border-emerald-300/80 shadow-soft space-y-1 bg-gradient-to-br from-white to-emerald-50/50">
@@ -436,7 +441,7 @@ export default function CallManagementPage() {
             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
           </div>
           <div className="flex items-baseline justify-between">
-            <span className="text-2xl font-black text-emerald-700">{formatSpokenMinutes(totalAcademySeconds)}</span>
+            <span className="text-2xl font-black text-emerald-700">{formatSpokenMinutes(filteredSpokenSeconds)}</span>
             <span className="text-xs font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-full">
               Live Talk
             </span>
@@ -447,20 +452,20 @@ export default function CallManagementPage() {
         <div className="bg-white rounded-2xl p-5 border border-emerald-200/80 shadow-soft space-y-1 bg-gradient-to-br from-white to-emerald-50/30">
           <span className="text-[11px] font-bold text-emerald-800 uppercase tracking-wider">Attended Calls (Spoken)</span>
           <div className="flex items-baseline justify-between">
-            <span className="text-2xl font-black text-emerald-700">{ownerAttendedCalls}</span>
+            <span className="text-2xl font-black text-emerald-700">{filteredAttendedCalls}</span>
             <span className="text-xs font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">
-              {ownerTotalCalls > 0 ? ((ownerAttendedCalls / ownerTotalCalls) * 100).toFixed(0) : 0}% Picked
+              {filteredTotalCalls > 0 ? ((filteredAttendedCalls / filteredTotalCalls) * 100).toFixed(0) : 0}% Picked
             </span>
           </div>
-          <p className="text-[11px] text-emerald-600/80">Students who attended and spoke</p>
+          <p className="text-[11px] text-emerald-600/80">Candidates who attended and spoke</p>
         </div>
 
         <div className="bg-white rounded-2xl p-5 border border-rose-200/80 shadow-soft space-y-1 bg-gradient-to-br from-white to-rose-50/30">
           <span className="text-[11px] font-bold text-rose-800 uppercase tracking-wider">Not Attended / Rejected</span>
           <div className="flex items-baseline justify-between">
-            <span className="text-2xl font-black text-rose-700">{ownerNotAttendedCalls}</span>
+            <span className="text-2xl font-black text-rose-700">{filteredNotAttendedCalls}</span>
             <span className="text-xs font-bold text-rose-700 bg-rose-100 px-2 py-0.5 rounded-full">
-              {ownerTotalCalls > 0 ? ((ownerNotAttendedCalls / ownerTotalCalls) * 100).toFixed(0) : 0}% Missed
+              {filteredTotalCalls > 0 ? ((filteredNotAttendedCalls / filteredTotalCalls) * 100).toFixed(0) : 0}% Missed
             </span>
           </div>
           <p className="text-[11px] text-rose-600/80">Disconnected / Not Answered</p>
@@ -469,10 +474,14 @@ export default function CallManagementPage() {
         <div className="bg-white rounded-2xl p-5 border border-slate-200/90 shadow-soft space-y-1">
           <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Telecaller Staff</span>
           <div className="flex items-baseline justify-between">
-            <span className="text-2xl font-black text-slate-900">{WEGROW_STAFF_MEMBERS.length} Active</span>
-            <span className="text-xs font-semibold text-emerald-600">Online</span>
+            <span className="text-2xl font-black text-slate-900">
+              {ownerStaffFilter === "All" ? `${dynamicStaffList.length} Staff` : ownerStaffFilter}
+            </span>
+            <span className="text-xs font-semibold text-emerald-600">DB Live</span>
           </div>
-          <p className="text-[11px] text-slate-400 truncate">{WEGROW_STAFF_MEMBERS.join(", ")}</p>
+          <p className="text-[11px] text-slate-400 truncate">
+            {ownerStaffFilter === "All" ? dynamicStaffList.join(", ") : `${filteredTotalCalls} filtered calls`}
+          </p>
         </div>
       </div>
 
