@@ -99,8 +99,8 @@ export default function TeamPerformancePage() {
         const ap = (m[4] || "").toUpperCase();
         if (ap === "PM" && h < 12) h += 12;
         if (ap === "AM" && h === 12) h = 0;
-        const todayIst = getISTDate();
-        const istStart = new Date(`${todayIst}T${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}:00+05:30`);
+        const recDate = String(att?.date || "").slice(0, 10) || getISTDate();
+        const istStart = new Date(`${recDate}T${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}:00+05:30`);
         if (!isNaN(istStart.getTime())) return istStart.getTime();
       }
     }
@@ -111,8 +111,16 @@ export default function TeamPerformancePage() {
     const startMs = getSessionStartMs(att);
     if (!startMs) return 0;
     const isOut = att.status === "Punched Out" || Boolean(att.logout_time);
-    const endMs = isOut && att.punch_out_timestamp ? Number(att.punch_out_timestamp) : isOut ? startMs : nowTick;
-    return Math.max(0, endMs - startMs);
+    if (isOut && att.punch_out_timestamp) {
+      return Math.max(0, Number(att.punch_out_timestamp) - startMs);
+    }
+    if (isOut) return 0;
+    const recDate = String(att?.date || "").slice(0, 10);
+    if (recDate && recDate < getISTDate()) {
+      // Past date without Punch Out: don't run live timer against today's clock
+      return 0;
+    }
+    return Math.max(0, nowTick - startMs);
   };
 
   const getTotalWorkDuration = (sessions: any[], caller: any, isOut: boolean, isPunched: boolean): string => {
