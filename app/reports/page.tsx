@@ -495,7 +495,7 @@ export default function ReportsPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2 pt-1">
-          {Array.from(new Set(["Muthumeena", "Divya", ...telecallers.map((t) => t.name)])).map((staffName) => (
+          {["Muthumeena"].map((staffName) => (
             <button
               key={staffName}
               type="button"

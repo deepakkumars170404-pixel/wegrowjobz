@@ -403,7 +403,7 @@ export default function CallManagementPage() {
           >
             <span>📊 Daily Excel Report</span>
           </button>
-          {dynamicStaffList.map((staff) => (
+          {["Muthumeena"].map((staff) => (
             <button
               key={`wk-${staff}`}
               type="button"
