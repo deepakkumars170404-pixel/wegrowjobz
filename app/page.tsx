@@ -138,7 +138,10 @@ export default function DashboardPage() {
       {/* 2. Top 4 KPI Metrics */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Total Candidates */}
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5 shadow-xs hover:border-blue-200 transition-all">
+        <Link
+          href="/leads"
+          className="block bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5 shadow-xs hover:border-blue-300 hover:shadow-md hover:-translate-y-0.5 transition-all cursor-pointer"
+        >
           <div className="flex items-center justify-between mb-3">
             <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
               Total Candidates
@@ -153,11 +156,15 @@ export default function DashboardPage() {
           <div className="flex items-center gap-1.5 mt-2 text-[11px] font-semibold text-blue-700">
             <TrendingUp className="w-3.5 h-3.5" />
             <span>Active Talent Pool</span>
+            <ArrowRight className="w-3.5 h-3.5 ml-auto opacity-60" />
           </div>
-        </div>
+        </Link>
 
         {/* Total Calls Made */}
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5 shadow-xs hover:border-emerald-200 transition-all">
+        <Link
+          href="/calls"
+          className="block bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5 shadow-xs hover:border-emerald-300 hover:shadow-md hover:-translate-y-0.5 transition-all cursor-pointer"
+        >
           <div className="flex items-center justify-between mb-3">
             <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
               Calls Logged
@@ -172,11 +179,15 @@ export default function DashboardPage() {
           <div className="flex items-center gap-1.5 mt-2 text-[11px] font-semibold text-emerald-700">
             <CheckCircle2 className="w-3.5 h-3.5" />
             <span>Synced from Mobile SIM</span>
+            <ArrowRight className="w-3.5 h-3.5 ml-auto opacity-60" />
           </div>
-        </div>
+        </Link>
 
         {/* Shortlisted / Placed */}
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5 shadow-xs hover:border-orange-200 transition-all">
+        <Link
+          href="/pipeline"
+          className="block bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5 shadow-xs hover:border-orange-300 hover:shadow-md hover:-translate-y-0.5 transition-all cursor-pointer"
+        >
           <div className="flex items-center justify-between mb-3">
             <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
               Shortlisted / Placed
@@ -191,11 +202,15 @@ export default function DashboardPage() {
           <div className="flex items-center gap-1.5 mt-2 text-[11px] font-semibold text-orange-700">
             <Sparkles className="w-3.5 h-3.5" />
             <span>Interviews & Offers</span>
+            <ArrowRight className="w-3.5 h-3.5 ml-auto opacity-60" />
           </div>
-        </div>
+        </Link>
 
         {/* Follow-ups Today */}
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5 shadow-xs hover:border-amber-200 transition-all">
+        <Link
+          href="/follow-ups"
+          className="block bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5 shadow-xs hover:border-amber-300 hover:shadow-md hover:-translate-y-0.5 transition-all cursor-pointer"
+        >
           <div className="flex items-center justify-between mb-3">
             <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
               Follow-ups Pending
@@ -209,8 +224,9 @@ export default function DashboardPage() {
           </div>
           <div className="flex items-center gap-1.5 mt-2 text-[11px] font-semibold text-amber-700">
             <span>Scheduled Call Backs</span>
+            <ArrowRight className="w-3.5 h-3.5 ml-auto opacity-60" />
           </div>
-        </div>
+        </Link>
       </div>
 
       {/* 3. Main Grid: Telecaller Performance & Recent Candidates */}
