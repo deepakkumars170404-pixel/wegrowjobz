@@ -348,19 +348,7 @@ export default function CallManagementPage() {
     return filteredOwnerCalls.reduce((acc, c) => acc + parseCallDurationSec(c), 0);
   }, [filteredOwnerCalls]);
 
-  const dynamicStaffList = useMemo(() => {
-    const map = new Map<string, string>();
-    const addName = (raw?: string) => {
-      const n = String(raw || "").trim();
-      if (!n || n.toLowerCase() === "staff" || n.toLowerCase() === "unknown") return;
-      const key = n.toLowerCase();
-      if (!map.has(key)) map.set(key, n);
-    };
-    WEGROW_STAFF_MEMBERS.forEach(addName);
-    (telecallers || []).forEach((t) => addName(t.name));
-    allCalls.forEach((c) => addName(c.callerName));
-    return Array.from(map.values());
-  }, [telecallers, allCalls]);
+  const dynamicStaffList = useMemo(() => ["Muthumeena"], []);
 
   const handleDownloadWeeklyStaff = async (staffName: string) => {
     const toDate = getISTDate(undefined, 0);
