@@ -20,6 +20,7 @@ import {
 import { useCRM } from "@/context/CRMContext";
 import { WEGROW_STAFF_MEMBERS } from "@/types";
 import { UniversalImportModal } from "@/components/leads/UniversalImportModal";
+import { LEAD_CATEGORIES, getLeadCategory } from "@/lib/leadCategory";
 
 export default function DashboardPage() {
   const { leads, followUps, activeUserRole } = useCRM();
@@ -64,6 +65,24 @@ export default function DashboardPage() {
       followUpsToday,
     };
   }, [leads, followUps]);
+
+  const categoryCards = useMemo(() => {
+    return LEAD_CATEGORIES.map((cat) => {
+      const catLeads = leads.filter((l) => getLeadCategory(l) === cat.id);
+      const callsCount = catLeads.reduce((s, l) => s + (l.callCount || (l.callHistory?.length || 0)), 0);
+      const interestedCount = catLeads.filter((l) => l.status === "Interested").length;
+      const placedCount = catLeads.filter(
+        (l) => l.status === "Placed" || l.status === "Shortlisted" || l.stage === "Placed"
+      ).length;
+      return {
+        ...cat,
+        leadsCount: catLeads.length,
+        callsCount,
+        interestedCount,
+        placedCount,
+      };
+    });
+  }, [leads]);
 
   // Telecaller Staff Breakdown
   const staffPerformance = useMemo(() => {
@@ -227,6 +246,42 @@ export default function DashboardPage() {
             <ArrowRight className="w-3.5 h-3.5 ml-auto opacity-60" />
           </div>
         </Link>
+      </div>
+
+      {/* 2B. 3-Category Department Split (Jobz | Digital Marketing | Tech Leads) */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {categoryCards.map((cat) => (
+          <Link
+            key={cat.id}
+            href="/leads"
+            className="block bg-white border border-slate-200/90 rounded-2xl p-4 shadow-xs hover:shadow-md hover:-translate-y-0.5 transition-all cursor-pointer"
+          >
+            <div className="flex items-center justify-between mb-3">
+              <span className={`px-2.5 py-1 rounded-full text-xs font-extrabold border ${cat.badgeClass}`}>
+                {cat.emoji} {cat.label}
+              </span>
+              <ArrowRight className="w-4 h-4 text-slate-400" />
+            </div>
+            <div className="grid grid-cols-4 gap-2 text-center">
+              <div className="bg-slate-50 rounded-xl p-2">
+                <span className="text-[10px] text-slate-500 font-bold block">LEADS</span>
+                <span className="text-base font-black text-slate-900">{cat.leadsCount}</span>
+              </div>
+              <div className="bg-blue-50/70 rounded-xl p-2">
+                <span className="text-[10px] text-blue-700 font-bold block">CALLS</span>
+                <span className="text-base font-black text-blue-900">{cat.callsCount}</span>
+              </div>
+              <div className="bg-emerald-50/70 rounded-xl p-2">
+                <span className="text-[10px] text-emerald-700 font-bold block">INTEREST</span>
+                <span className="text-base font-black text-emerald-900">{cat.interestedCount}</span>
+              </div>
+              <div className="bg-amber-50/70 rounded-xl p-2">
+                <span className="text-[10px] text-amber-700 font-bold block">PLACED</span>
+                <span className="text-base font-black text-amber-900">{cat.placedCount}</span>
+              </div>
+            </div>
+          </Link>
+        ))}
       </div>
 
       {/* 3. Main Grid: Telecaller Performance & Recent Candidates */}

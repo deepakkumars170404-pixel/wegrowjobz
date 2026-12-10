@@ -41,6 +41,7 @@ import { LogCallModal } from "@/components/shared/LogCallModal";
 import { Lead, LeadPriority, LeadStatus, WEGROW_STAFF_MEMBERS } from "@/types";
 import { WEGROW_JOB_DOMAINS } from "@/data/job-domains";
 import { UniversalImportModal } from "@/components/leads/UniversalImportModal";
+import { LEAD_CATEGORIES, LeadCategory, getLeadCategory } from "@/lib/leadCategory";
 
 type LeadCustomView =
   | "all_leads"
@@ -81,6 +82,7 @@ export default function LeadsPage() {
   // Filters state
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCourse, setSelectedCourse] = useState("All");
+  const [selectedCategory, setSelectedCategory] = useState<"All" | LeadCategory>("All");
   const [selectedSource, setSelectedSource] = useState("All");
   const [selectedStatus, setSelectedStatus] = useState("All");
   const [selectedCaller, setSelectedCaller] = useState("All");
@@ -210,6 +212,10 @@ export default function LeadsPage() {
   // Filtered and Sorted Leads
   const filteredLeads = useMemo(() => {
     const list = leads.filter((lead) => {
+      if (selectedCategory !== "All" && getLeadCategory(lead) !== selectedCategory) {
+        return false;
+      }
+
       // 1. Custom View Filter
       if (customView === "my_leads" && lead.assignedCaller !== "Priya Sharma") {
         return false;
@@ -355,6 +361,50 @@ export default function LeadsPage() {
 
   return (
     <div className="space-y-6 pb-12">
+      {/* 3-Category Department Split (Jobz | Digital Marketing | Tech Leads) */}
+      <div className="bg-white rounded-2xl p-4 border border-slate-200/90 shadow-soft flex flex-wrap items-center gap-2">
+        <span className="text-xs font-extrabold text-slate-500 uppercase tracking-wider mr-1">
+          Department Split:
+        </span>
+        <button
+          type="button"
+          onClick={() => {
+            setSelectedCategory("All");
+            setCurrentPage(1);
+          }}
+          className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+            selectedCategory === "All"
+              ? "bg-[#142B52] text-white border-[#142B52] shadow-xs"
+              : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+          }`}
+        >
+          All Categories ({leads.length})
+        </button>
+        {LEAD_CATEGORIES.map((cat) => {
+          const catLeads = leads.filter((l) => getLeadCategory(l) === cat.id);
+          const catCalls = catLeads.reduce((s, l) => s + (l.callCount || (l.callHistory?.length || 0)), 0);
+          const isSel = selectedCategory === cat.id;
+          return (
+            <button
+              key={cat.id}
+              type="button"
+              onClick={() => {
+                setSelectedCategory(cat.id);
+                setCurrentPage(1);
+              }}
+              className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer flex items-center gap-1.5 ${
+                isSel ? cat.activeTabClass : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+              }`}
+            >
+              <span>{cat.emoji} {cat.label}</span>
+              <span className={`px-1.5 py-0.5 rounded-md text-[10px] ${isSel ? "bg-white/20 text-white" : "bg-slate-200 text-slate-700"}`}>
+                {catLeads.length} leads • {catCalls} calls
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
       {/* Top Banner / Actions & Role-Based Views */}
       {isOwnerMD ? (
         /* ================= OWNER / MD EXECUTIVE DATA SHOW & AUDIT VIEW ================= */

@@ -6,6 +6,8 @@ import { useCRM } from "@/context/CRMContext";
 import { LeadPriority, LeadStatus, WEGROW_STAFF_MEMBERS } from "@/types";
 import { WEGROW_JOB_DOMAINS, ALL_JOB_ROLES } from "@/data/job-domains";
 import { ALL_INDIA_COLLEGES_LIST } from "@/data/academic-data";
+import { getISTDate } from "@/lib/ist";
+import { LEAD_CATEGORIES, LeadCategory, applyCategoryTag } from "@/lib/leadCategory";
 
 interface AddLeadModalProps {
   isOpen: boolean;
@@ -27,6 +29,7 @@ export const AddLeadModal: React.FC<AddLeadModalProps> = ({ isOpen, onClose }) =
   const [qualification, setQualification] = useState("B.E / B.Tech");
   const [collegeName, setCollegeName] = useState("");
   const [passedOutYear, setPassedOutYear] = useState("2025");
+  const [leadCategory, setLeadCategory] = useState<LeadCategory>("jobz");
   const [leadSource, setLeadSource] = useState<any>("Job Portal");
   const [assignedCaller, setAssignedCaller] = useState<string>(WEGROW_STAFF_MEMBERS[0] || "Muthumeena");
   const [priority, setPriority] = useState<LeadPriority>("Hot");
@@ -42,7 +45,7 @@ export const AddLeadModal: React.FC<AddLeadModalProps> = ({ isOpen, onClose }) =
       return;
     }
 
-    const today = new Date().toISOString().split("T")[0];
+    const today = getISTDate();
 
     addLead({
       studentName: candidateName.trim(),
@@ -54,7 +57,7 @@ export const AddLeadModal: React.FC<AddLeadModalProps> = ({ isOpen, onClose }) =
       expectedSalary,
       noticePeriod,
       currentCompany: currentCompany.trim() || "Looking for Job",
-      leadSource,
+      leadSource: applyCategoryTag(leadSource, leadCategory) as any,
       assignedCaller,
       priority,
       status,
@@ -122,6 +125,30 @@ export const AddLeadModal: React.FC<AddLeadModalProps> = ({ isOpen, onClose }) =
 
         {/* Modal Form */}
         <form onSubmit={handleSubmit} className="p-6 space-y-4 max-h-[80vh] overflow-y-auto">
+          {/* Category Selector: Jobz / Digital Marketing / Tech */}
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1.5">
+              Lead Department / Category <span className="text-rose-500">*</span>
+            </label>
+            <div className="grid grid-cols-3 gap-2">
+              {LEAD_CATEGORIES.map((cat) => {
+                const active = leadCategory === cat.id;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setLeadCategory(cat.id)}
+                    className={`py-2 px-2.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                      active ? cat.activeTabClass : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                    }`}
+                  >
+                    {cat.emoji} {cat.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           {/* Row 1: Candidate Name & Phone */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>

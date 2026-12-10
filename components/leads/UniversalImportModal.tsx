@@ -16,6 +16,8 @@ import { useCRM } from "@/context/CRMContext";
 import { WEGROW_STAFF_MEMBERS } from "@/types";
 import { parseGoogleSheetCSV, ParsedLeadRow } from "@/lib/sheetParser";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
+import { getISTDate } from "@/lib/ist";
+import { LEAD_CATEGORIES, LeadCategory, applyCategoryTag } from "@/lib/leadCategory";
 
 interface UniversalImportModalProps {
   isOpen: boolean;
@@ -31,6 +33,7 @@ export function UniversalImportModal({ isOpen, onClose }: UniversalImportModalPr
   const [sheetError, setSheetError] = useState("");
   const [fetchedLeads, setFetchedLeads] = useState<ParsedLeadRow[]>([]);
   const [selectedCaller, setSelectedCaller] = useState("Muthumeena");
+  const [selectedCategory, setSelectedCategory] = useState<LeadCategory>("jobz");
   const [importText, setImportText] = useState("");
 
   if (!isOpen) return null;
@@ -80,8 +83,9 @@ export function UniversalImportModal({ isOpen, onClose }: UniversalImportModalPr
   const handleConfirmImportSheet = async () => {
     if (fetchedLeads.length === 0) return;
 
-    const todayStr = new Date().toISOString().split("T")[0];
+    const todayStr = getISTDate();
     const timestamp = Date.now();
+    const taggedSource = applyCategoryTag("Google Sheet", selectedCategory);
 
     const leadsToAdd = fetchedLeads.map((l, idx) => ({
       id: `LD-${timestamp + idx}`,
@@ -93,7 +97,7 @@ export function UniversalImportModal({ isOpen, onClose }: UniversalImportModalPr
       experienceYears: l.experienceYears || "Fresher",
       collegeName: l.collegeName || "",
       qualification: l.qualification || "",
-      leadSource: "Google Sheet" as const,
+      leadSource: taggedSource as any,
       assignedCaller: selectedCaller || "Muthumeena",
       priority: "Warm" as const,
       status: "New" as const,
@@ -122,7 +126,7 @@ export function UniversalImportModal({ isOpen, onClose }: UniversalImportModalPr
           experience_years: l.experienceYears || null,
           college_name: l.collegeName || null,
           qualification: l.qualification || null,
-          lead_source: "Google Sheet",
+          lead_source: taggedSource,
           assigned_caller: l.assignedCaller,
           priority: "Warm",
           status: "New",
@@ -153,7 +157,7 @@ export function UniversalImportModal({ isOpen, onClose }: UniversalImportModalPr
       return;
     }
 
-    const todayStr = new Date().toISOString().split("T")[0];
+    const todayStr = getISTDate();
     const timestamp = Date.now();
 
     const { leads } = parseGoogleSheetCSV(importText, selectedCaller);
@@ -162,6 +166,7 @@ export function UniversalImportModal({ isOpen, onClose }: UniversalImportModalPr
       return;
     }
 
+    const taggedSource = applyCategoryTag("Excel Import", selectedCategory);
     const leadsToAdd = leads.map((l, idx) => ({
       id: `LD-${timestamp + idx}`,
       studentName: l.studentName,
@@ -172,7 +177,7 @@ export function UniversalImportModal({ isOpen, onClose }: UniversalImportModalPr
       experienceYears: l.experienceYears || "Fresher",
       collegeName: l.collegeName || "",
       qualification: l.qualification || "",
-      leadSource: "Excel Import" as const,
+      leadSource: taggedSource as any,
       assignedCaller: selectedCaller || "Muthumeena",
       priority: "Warm" as const,
       status: "New" as const,
@@ -199,7 +204,7 @@ export function UniversalImportModal({ isOpen, onClose }: UniversalImportModalPr
           experience_years: l.experienceYears || null,
           college_name: l.collegeName || null,
           qualification: l.qualification || null,
-          lead_source: "Excel Import",
+          lead_source: taggedSource,
           assigned_caller: l.assignedCaller,
           priority: "Warm",
           status: "New",
@@ -272,6 +277,30 @@ export function UniversalImportModal({ isOpen, onClose }: UniversalImportModalPr
         </div>
 
         <div className="p-6 space-y-4 overflow-y-auto">
+          {/* Category Split Selector */}
+          <div className="bg-indigo-50/60 p-3.5 rounded-xl border border-indigo-200 space-y-2">
+            <label className="text-xs font-bold text-slate-800 block">
+              Select Lead Category (Website Auto-Split &amp; Call Count):
+            </label>
+            <div className="grid grid-cols-3 gap-2">
+              {LEAD_CATEGORIES.map((cat) => {
+                const active = selectedCategory === cat.id;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setSelectedCategory(cat.id)}
+                    className={`py-2 px-2.5 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
+                      active ? cat.activeTabClass : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+                    }`}
+                  >
+                    {cat.emoji} {cat.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           {/* Telecaller Assignment Selector */}
           <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>

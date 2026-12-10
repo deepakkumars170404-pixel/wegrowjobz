@@ -24,6 +24,7 @@ import { getISTDate } from "@/lib/ist";
 import { CallRecord, WEGROW_STAFF_MEMBERS } from "@/types";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import { downloadStyledExcelReport, downloadWeeklyStaffExcelReport } from "@/lib/excelExport";
+import { LEAD_CATEGORIES, LeadCategory, getLeadCategory, cleanPhone10 } from "@/lib/leadCategory";
 
 export default function CallManagementPage() {
   const { leads, telecallers, activeUserRole, auditCallRecord } = useCRM();
@@ -47,6 +48,7 @@ export default function CallManagementPage() {
   const [ownerStaffFilter, setOwnerStaffFilter] = useState<string>("All");
   const [ownerStatusFilter, setOwnerStatusFilter] = useState<"All" | "Attended" | "Not Attended">("All");
   const [ownerDirectionFilter, setOwnerDirectionFilter] = useState<"All" | "Incoming" | "Outgoing" | "Missed">("All");
+  const [ownerCategoryFilter, setOwnerCategoryFilter] = useState<"All" | LeadCategory>("All");
   const [ownerDateFilter, setOwnerDateFilter] = useState<string>(() => getLocalIsoDate(0));
   const [ownerSearch, setOwnerSearch] = useState<string>("");
   const [directDbCalls, setDirectDbCalls] = useState<any[]>([]);
@@ -277,9 +279,35 @@ export default function CallManagementPage() {
     return "Outgoing";
   };
 
+  const leadCategoryLookup = useMemo(() => {
+    const byId = new Map<string, LeadCategory>();
+    const byPhone = new Map<string, LeadCategory>();
+    leads.forEach((l) => {
+      const cat = getLeadCategory(l);
+      if (l.id) byId.set(l.id, cat);
+      const p10 = cleanPhone10(l.phone);
+      if (p10.length >= 7) byPhone.set(p10, cat);
+    });
+    return { byId, byPhone };
+  }, [leads]);
+
+  const getCallCategory = (c: any): LeadCategory => {
+    if (c.leadId && leadCategoryLookup.byId.has(c.leadId)) {
+      return leadCategoryLookup.byId.get(c.leadId)!;
+    }
+    const p10 = cleanPhone10(c.studentPhone || c.phone);
+    if (p10.length >= 7 && leadCategoryLookup.byPhone.has(p10)) {
+      return leadCategoryLookup.byPhone.get(p10)!;
+    }
+    return getLeadCategory(c);
+  };
+
   // Filtered Calls for Audit View
   const filteredOwnerCalls = useMemo(() => {
     return allCalls.filter((c) => {
+      if (ownerCategoryFilter !== "All") {
+        if (getCallCategory(c) !== ownerCategoryFilter) return false;
+      }
       if (ownerDateFilter !== "All") {
         const callDay = String((c as any).date || c.callDate || "").slice(0, 10);
         if (callDay !== ownerDateFilter) return false;
@@ -310,7 +338,7 @@ export default function CallManagementPage() {
       }
       return true;
     });
-  }, [allCalls, ownerDateFilter, ownerDirectionFilter, ownerStaffFilter, ownerStatusFilter, ownerSearch]);
+  }, [allCalls, ownerDateFilter, ownerDirectionFilter, ownerCategoryFilter, ownerStaffFilter, ownerStatusFilter, ownerSearch, leadCategoryLookup]);
 
   const ownerTotalCalls = allCalls.length;
   const filteredTotalCalls = filteredOwnerCalls.length;
@@ -629,6 +657,38 @@ export default function CallManagementPage() {
                   : "📵 Missed Call"}
               </button>
             ))}
+          </div>
+
+          {/* Department / Category Split Filter (Auto-Matched to Leads) */}
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <span className="text-xs font-bold text-slate-500 mr-1">Department:</span>
+            <button
+              type="button"
+              onClick={() => setOwnerCategoryFilter("All")}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                ownerCategoryFilter === "All"
+                  ? "bg-slate-800 text-white border-slate-900"
+                  : "bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200"
+              }`}
+            >
+              All ({allCalls.length})
+            </button>
+            {LEAD_CATEGORIES.map((cat) => {
+              const count = allCalls.filter((c) => getCallCategory(c) === cat.id).length;
+              const isSel = ownerCategoryFilter === cat.id;
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => setOwnerCategoryFilter(cat.id)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                    isSel ? cat.activeTabClass : "bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200"
+                  }`}
+                >
+                  {cat.emoji} {cat.label} ({count})
+                </button>
+              );
+            })}
           </div>
         </div>
 
