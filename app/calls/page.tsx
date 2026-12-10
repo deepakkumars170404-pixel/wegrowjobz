@@ -191,12 +191,18 @@ export default function CallManagementPage() {
       return `${cleanPhone}_${cleanDate}_${cleanTime}`;
     };
 
-    // 1. First add direct Supabase Cloud calls (each row in directDbCalls is an authentic distinct call)
-    directDbCalls.forEach((c: any) => {
+    // 1. First add direct Supabase Cloud calls (prefer manual form saves over auto-recorded duplicates)
+    const sortedDirect = [...directDbCalls].sort((a, b) => {
+      const aAuto = String(a.remarks || "").includes("Auto-recorded from Office SIM") ? 1 : 0;
+      const bAuto = String(b.remarks || "").includes("Auto-recorded from Office SIM") ? 1 : 0;
+      return aAuto - bAuto;
+    });
+
+    sortedDirect.forEach((c: any) => {
       const idKey = c.id || `${c.phone}_${c.call_date}_${c.call_time}_${c.duration_seconds || 0}`;
       const sigKey = makeSignature(c.phone, c.call_date, c.call_time || c.from_time);
 
-      if (!seenIds.has(idKey)) {
+      if (!seenIds.has(idKey) && (!sigKey || !seenSignatures.has(sigKey))) {
         seenIds.add(idKey);
         if (sigKey) seenSignatures.add(sigKey);
         list.push({
@@ -509,16 +515,17 @@ export default function CallManagementPage() {
         </div>
       </div>
 
-      {/* 3. Filters & Search Bar */}
-      <div className="bg-white rounded-2xl p-5 border border-slate-200/90 shadow-soft space-y-4">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-slate-100">
-          {/* Date Filter (Daily Fresh Start: Defaults to Today) */}
+      {/* 3. Neat & Aligned Filters & Search Bar */}
+      <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/90 shadow-soft space-y-3">
+        {/* Row 1: Date + Staff */}
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
+          {/* Date Filter */}
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-xs font-bold text-slate-500 mr-1">Date:</span>
+            <span className="text-xs font-bold text-slate-500 mr-1 whitespace-nowrap">Date:</span>
             <button
               type="button"
               onClick={() => setOwnerDateFilter(getLocalIsoDate(0))}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
                 ownerDateFilter === getLocalIsoDate(0)
                   ? "bg-emerald-600 text-white shadow-xs"
                   : "bg-slate-100 text-slate-700 hover:bg-slate-200"
@@ -529,7 +536,7 @@ export default function CallManagementPage() {
             <button
               type="button"
               onClick={() => setOwnerDateFilter(getLocalIsoDate(-1))}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
                 ownerDateFilter === getLocalIsoDate(-1)
                   ? "bg-emerald-600 text-white shadow-xs"
                   : "bg-slate-100 text-slate-700 hover:bg-slate-200"
@@ -540,7 +547,7 @@ export default function CallManagementPage() {
             <button
               type="button"
               onClick={() => setOwnerDateFilter("All")}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
                 ownerDateFilter === "All"
                   ? "bg-[#142B52] text-white shadow-xs"
                   : "bg-slate-100 text-slate-700 hover:bg-slate-200"
@@ -556,50 +563,61 @@ export default function CallManagementPage() {
             />
           </div>
 
-          {/* Staff Filter */}
+          {/* Staff Filter (Strict isolation for Telecallers, full filter for Owner/Admin) */}
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-xs font-bold text-slate-500 mr-1 flex items-center gap-1">
+            <span className="text-xs font-bold text-slate-500 mr-1 flex items-center gap-1 whitespace-nowrap">
               <User className="w-3.5 h-3.5" />
               <span>Staff:</span>
             </span>
-            <button
-              type="button"
-              onClick={() => setOwnerStaffFilter("All")}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                ownerStaffFilter === "All"
-                  ? "bg-[#142B52] text-white shadow-xs"
-                  : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-              }`}
-            >
-              All Staff ({ownerTotalCalls})
-            </button>
-            {dynamicStaffList.map((staff) => {
-              const count = allCalls.filter(
-                (c) => c.callerName && c.callerName.toLowerCase().includes(staff.toLowerCase())
-              ).length;
-              const isSelected = ownerStaffFilter.toLowerCase() === staff.toLowerCase();
-              return (
+            {isSupervisor ? (
+              <>
                 <button
-                  key={staff}
                   type="button"
-                  onClick={() => setOwnerStaffFilter(staff)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                    isSelected
+                  onClick={() => setOwnerStaffFilter("All")}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
+                    ownerStaffFilter === "All"
                       ? "bg-[#142B52] text-white shadow-xs"
                       : "bg-slate-100 text-slate-700 hover:bg-slate-200"
                   }`}
                 >
-                  {staff} ({count})
+                  All Staff ({ownerTotalCalls})
                 </button>
-              );
-            })}
+                {dynamicStaffList.map((staff) => {
+                  const count = allCalls.filter(
+                    (c) => c.callerName && c.callerName.toLowerCase().includes(staff.toLowerCase())
+                  ).length;
+                  const isSelected = ownerStaffFilter.toLowerCase() === staff.toLowerCase();
+                  return (
+                    <button
+                      key={staff}
+                      type="button"
+                      onClick={() => setOwnerStaffFilter(staff)}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
+                        isSelected
+                          ? "bg-[#142B52] text-white shadow-xs"
+                          : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                      }`}
+                    >
+                      {staff} ({count})
+                    </button>
+                  );
+                })}
+              </>
+            ) : (
+              <span className="px-3 py-1.5 rounded-xl text-xs font-bold bg-[#142B52] text-white whitespace-nowrap">
+                {currentUser?.name || ownerStaffFilter} (My Calls Only)
+              </span>
+            )}
           </div>
+        </div>
 
+        {/* Row 2: Status + Type + Department (Cleanly Aligned) */}
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2.5 pb-3 border-b border-slate-100">
           {/* Status Filter */}
-          <div className="flex items-center gap-1.5">
-            <span className="text-xs font-bold text-slate-500 mr-1 flex items-center gap-1">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <span className="text-xs font-bold text-slate-500 mr-0.5 flex items-center gap-1 whitespace-nowrap">
               <Filter className="w-3.5 h-3.5" />
-              <span>Call Status:</span>
+              <span>Status:</span>
             </span>
             {(["All", "Attended", "Not Attended"] as const).map((st) => {
               const isSelected = ownerStatusFilter === st;
@@ -608,7 +626,7 @@ export default function CallManagementPage() {
                   key={st}
                   type="button"
                   onClick={() => setOwnerStatusFilter(st)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
                     isSelected
                       ? st === "Attended"
                         ? "bg-emerald-600 text-white"
@@ -618,7 +636,7 @@ export default function CallManagementPage() {
                       : "bg-slate-100 text-slate-700 hover:bg-slate-200"
                   }`}
                 >
-                  {st === "All" ? "All" : st === "Attended" ? "🟢 Attended" : "🔴 Not Attended / Rejected"}
+                  {st === "All" ? "All" : st === "Attended" ? "🟢 Attended" : "🔴 Missed / Cut"}
                 </button>
               );
             })}
@@ -626,13 +644,13 @@ export default function CallManagementPage() {
 
           {/* Direction Filter: Incoming / Outgoing / Missed */}
           <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="text-xs font-bold text-slate-500 mr-1">Type:</span>
+            <span className="text-xs font-bold text-slate-500 mr-0.5 whitespace-nowrap">Type:</span>
             {(["All", "Incoming", "Outgoing", "Missed"] as const).map((dir) => (
               <button
                 key={dir}
                 type="button"
                 onClick={() => setOwnerDirectionFilter(dir)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
                   ownerDirectionFilter === dir
                     ? dir === "Incoming"
                       ? "bg-indigo-600 text-white"
@@ -655,13 +673,13 @@ export default function CallManagementPage() {
             ))}
           </div>
 
-          {/* Department / Category Split Filter (Auto-Matched to Leads) */}
+          {/* Department / Category Split Filter */}
           <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="text-xs font-bold text-slate-500 mr-1">Department:</span>
+            <span className="text-xs font-bold text-slate-500 mr-0.5 whitespace-nowrap">Department:</span>
             <button
               type="button"
               onClick={() => setOwnerCategoryFilter("All")}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold border whitespace-nowrap transition-all cursor-pointer ${
                 ownerCategoryFilter === "All"
                   ? "bg-slate-800 text-white border-slate-900"
                   : "bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200"
@@ -677,11 +695,11 @@ export default function CallManagementPage() {
                   key={cat.id}
                   type="button"
                   onClick={() => setOwnerCategoryFilter(cat.id)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border whitespace-nowrap transition-all cursor-pointer ${
                     isSel ? cat.activeTabClass : "bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200"
                   }`}
                 >
-                  {cat.emoji} {cat.label} ({count})
+                  {cat.emoji} {cat.shortLabel} ({count})
                 </button>
               );
             })}
