@@ -34,6 +34,7 @@ import { useCRM } from "@/context/CRMContext";
 import { getISTDate, getISTMonth } from "@/lib/ist";
 import { StaffAvatar } from "@/components/shared/StaffAvatar";
 import { downloadStyledExcelReport, downloadWeeklyStaffExcelReport } from "@/lib/excelExport";
+import { isOfficeInternalNumber } from "@/lib/leadCategory";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 
 export default function ReportsPage() {
@@ -166,7 +167,9 @@ export default function ReportsPage() {
         .order("created_at", { ascending: false })
         .limit(1000)
         .then(({ data }) => {
-          if (Array.isArray(data)) setDbCalls(data);
+          if (Array.isArray(data)) {
+            setDbCalls(data.filter((c: any) => !isOfficeInternalNumber(c.student_phone || c.phone)));
+          }
         });
     }
   }, []);

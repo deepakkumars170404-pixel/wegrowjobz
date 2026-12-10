@@ -6,6 +6,7 @@ import { CallRecord, Lead, FollowUpTask } from "@/types";
 import { MobileBridge } from "@/lib/mobileBridge";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import { getISTDate } from "@/lib/ist";
+import { isOfficeInternalNumber } from "@/lib/leadCategory";
 
 const DATA_DIR = path.join(process.cwd(), "data");
 const STORAGE_FILE = path.join(DATA_DIR, "crm_storage.json");
@@ -97,6 +98,9 @@ export async function POST(request: Request) {
     const { leads, followUps } = ensureStorage();
 
     const cleanInputPhone = String(phone || "").replace(/\D/g, "");
+    if (isOfficeInternalNumber(cleanInputPhone)) {
+      return NextResponse.json({ success: true, ignored: true, message: "Internal office number excluded from counts." });
+    }
 
     // Use exact start time, end time, and duration provided by mobile device
     let durationSeconds = Number(body.durationSeconds) || 0;

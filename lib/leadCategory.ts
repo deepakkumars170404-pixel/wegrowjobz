@@ -78,6 +78,21 @@ export function cleanPhone10(raw?: string): string {
   return d.length > 10 ? d.slice(-10) : d;
 }
 
+export const OFFICE_INTERNAL_NUMBERS = new Set([
+  "9092322803",
+  "9344337332",
+  "7010539551",
+  "9843173678",
+  "7708406689",
+  "9344337331",
+  "6385817055",
+]);
+
+export function isOfficeInternalNumber(rawPhone?: string): boolean {
+  const p10 = cleanPhone10(rawPhone);
+  return p10.length === 10 && OFFICE_INTERNAL_NUMBERS.has(p10);
+}
+
 export type ProfileType = "jobseeker" | "recruiter";
 
 export function getProfileType(item: {

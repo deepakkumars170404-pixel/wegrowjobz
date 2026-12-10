@@ -24,7 +24,7 @@ import { getISTDate } from "@/lib/ist";
 import { CallRecord, WEGROW_STAFF_MEMBERS } from "@/types";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import { downloadStyledExcelReport, downloadWeeklyStaffExcelReport } from "@/lib/excelExport";
-import { LEAD_CATEGORIES, LeadCategory, getLeadCategory, cleanPhone10, ProfileType, getProfileType } from "@/lib/leadCategory";
+import { LEAD_CATEGORIES, LeadCategory, getLeadCategory, cleanPhone10, ProfileType, getProfileType, isOfficeInternalNumber } from "@/lib/leadCategory";
 
 export default function CallManagementPage() {
   const { leads, telecallers, currentUser, activeUserRole, auditCallRecord } = useCRM();
@@ -200,6 +200,7 @@ export default function CallManagementPage() {
     });
 
     sortedDirect.forEach((c: any) => {
+      if (isOfficeInternalNumber(c.phone || c.student_phone)) return;
       const idKey = c.id || `${c.phone}_${c.call_date}_${c.call_time}_${c.duration_seconds || 0}`;
       const sigKey = makeSignature(c.phone, c.call_date, c.call_time || c.from_time);
 
@@ -236,6 +237,7 @@ export default function CallManagementPage() {
     leads.forEach((l) => {
       if (l.callHistory) {
         l.callHistory.forEach((c) => {
+          if (isOfficeInternalNumber(c.phone || l.phone)) return;
           const idKey = c.id || `${c.phone || l.phone}_${c.callDate}_${c.callTime}`;
           const sigKey = makeSignature(c.phone || l.phone, c.callDate, c.callTime || c.fromTime);
 
