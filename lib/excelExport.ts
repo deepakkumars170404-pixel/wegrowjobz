@@ -396,16 +396,27 @@ export function downloadWeeklyStaffExcelReport(params: {
       const typeBg = isMissed ? "#FFE4E6" : isIncoming ? "#E0E7FF" : "#E0F2FE";
       const typeColor = isMissed ? "#BE123C" : isIncoming ? "#3730A3" : "#0369A1";
 
-      const disposition = cleanStr(c.disposition || c.mindset || outcome);
+      const isAutoUnfilled =
+        String(c.remarks || c.notes || "").includes("Auto-recorded from Office SIM") ||
+        String(c.id || "").startsWith("CR-AUTO-");
+      const rawDisposition = cleanStr(c.disposition || c.mindset || outcome);
+      const disposition = isAutoUnfilled
+        ? isAttended
+          ? "No Form Submitted"
+          : "Missed (No Form)"
+        : rawDisposition;
       const lowerDisp = disposition.toLowerCase();
-      if (lowerDisp.includes("interest") && !lowerDisp.includes("not interest")) interestedCount++;
-      if (lowerDisp.includes("interview") || lowerDisp.includes("shortlist") || lowerDisp.includes("placed")) {
+      if (!isAutoUnfilled && lowerDisp.includes("interest") && !lowerDisp.includes("not interest")) interestedCount++;
+      if (!isAutoUnfilled && (lowerDisp.includes("interview") || lowerDisp.includes("shortlist") || lowerDisp.includes("placed"))) {
         interviewOrPlacedCount++;
       }
 
       let dispBg = "#F1F5F9";
       let dispColor = "#334155";
-      if ((lowerDisp.includes("interest") && !lowerDisp.includes("not interest")) || lowerDisp.includes("shortlist") || lowerDisp.includes("placed")) {
+      if (isAutoUnfilled) {
+        dispBg = isAttended ? "#FEF3C7" : "#FEE2E2";
+        dispColor = isAttended ? "#B45309" : "#B91C1C";
+      } else if ((lowerDisp.includes("interest") && !lowerDisp.includes("not interest")) || lowerDisp.includes("shortlist") || lowerDisp.includes("placed")) {
         dispBg = "#DCFCE7";
         dispColor = "#15803D";
       } else if (lowerDisp.includes("interview") || lowerDisp.includes("scheduled")) {

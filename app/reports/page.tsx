@@ -236,6 +236,7 @@ export default function ReportsPage() {
       const dayCalls = dbCalls.filter((c) => String(c.call_date || "").slice(0, 10) === dateStr);
       const connected = dayCalls.filter((c) => Number(c.duration_seconds || 0) > 0).length;
       const interested = dayCalls.filter((c) => {
+        if (String(c.remarks || "").includes("Auto-recorded from Office SIM") || String(c.id || "").startsWith("CR-AUTO-")) return false;
         const m = String(c.mindset || c.outcome || "").toLowerCase();
         return m.includes("interest") && !m.includes("not interest");
       }).length;
@@ -275,6 +276,7 @@ export default function ReportsPage() {
       const sAttended = sCalls.filter((c) => Number(c.duration_seconds || 0) > 0).length;
       const sSpoken = sCalls.reduce((s, c) => s + Number(c.duration_seconds || 0), 0);
       const sInterested = sCalls.filter((c) => {
+        if (String(c.remarks || "").includes("Auto-recorded from Office SIM") || String(c.id || "").startsWith("CR-AUTO-")) return false;
         const m = String(c.mindset || c.outcome || "").toLowerCase();
         return m.includes("interest") && !m.includes("not interest");
       }).length;

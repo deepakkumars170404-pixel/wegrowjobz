@@ -54,7 +54,7 @@ export default function CallManagementPage() {
   // Filters for Audit Oversight Desk
   const getLocalIsoDate = (offsetDays = 0) => getISTDate(undefined, offsetDays);
   const [ownerStaffFilter, setOwnerStaffFilter] = useState<string>("All");
-  const [ownerStatusFilter, setOwnerStatusFilter] = useState<"All" | "Attended" | "Not Attended">("All");
+  const [ownerStatusFilter, setOwnerStatusFilter] = useState<"All" | "Attended" | "Not Attended" | "No Form">("All");
   const [ownerDirectionFilter, setOwnerDirectionFilter] = useState<"All" | "Incoming" | "Outgoing" | "Missed">("All");
   const [ownerCategoryFilter, setOwnerCategoryFilter] = useState<"All" | LeadCategory>("All");
   const [ownerDateFilter, setOwnerDateFilter] = useState<string>(() => getLocalIsoDate(0));
@@ -316,6 +316,11 @@ export default function CallManagementPage() {
     return getLeadCategory(c);
   };
 
+  const isUnsubmittedForm = (c: any) =>
+    String(c.remarks || "").includes("Auto-recorded from Office SIM") ||
+    String(c.id || "").startsWith("CR-AUTO-") ||
+    String(c.mindset || "") === "No Form Submitted";
+
   // Filtered Calls for Audit View
   const filteredOwnerCalls = useMemo(() => {
     return allCalls.filter((c) => {
@@ -337,6 +342,7 @@ export default function CallManagementPage() {
       const attended = isCallAttended(c);
       if (ownerStatusFilter === "Attended" && !attended) return false;
       if (ownerStatusFilter === "Not Attended" && attended) return false;
+      if (ownerStatusFilter === "No Form" && !isUnsubmittedForm(c)) return false;
 
       if (ownerSearch.trim()) {
         const q = ownerSearch.toLowerCase();
@@ -619,7 +625,7 @@ export default function CallManagementPage() {
               <Filter className="w-3.5 h-3.5" />
               <span>Status:</span>
             </span>
-            {(["All", "Attended", "Not Attended"] as const).map((st) => {
+            {(["All", "Attended", "Not Attended", "No Form"] as const).map((st) => {
               const isSelected = ownerStatusFilter === st;
               return (
                 <button
@@ -632,11 +638,19 @@ export default function CallManagementPage() {
                         ? "bg-emerald-600 text-white"
                         : st === "Not Attended"
                         ? "bg-rose-600 text-white"
+                        : st === "No Form"
+                        ? "bg-amber-600 text-white"
                         : "bg-slate-800 text-white"
                       : "bg-slate-100 text-slate-700 hover:bg-slate-200"
                   }`}
                 >
-                  {st === "All" ? "All" : st === "Attended" ? "🟢 Attended" : "🔴 Missed / Cut"}
+                  {st === "All"
+                    ? "All"
+                    : st === "Attended"
+                    ? "🟢 Attended"
+                    : st === "Not Attended"
+                    ? "🔴 Missed / Cut"
+                    : "⚠️ No Form"}
                 </button>
               );
             })}
@@ -895,11 +909,15 @@ export default function CallManagementPage() {
                   {/* Bottom: Mindset & Staff Notes + Action Buttons */}
                   <div className="flex flex-wrap items-center justify-between pt-2 border-t border-slate-200/70 text-[11px] gap-2">
                     <div className="flex items-center gap-2 flex-wrap">
-                      {mindsetVal && (
+                      {isUnsubmittedForm(call) ? (
+                        <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 font-bold">
+                          {attended ? "⚠️ No Form Submitted" : "📵 Missed (No Form)"}
+                        </span>
+                      ) : mindsetVal ? (
                         <span className="px-2.5 py-0.5 rounded-full bg-[#142B52]/10 text-[#142B52] font-bold">
                           Mindset: {mindsetVal}
                         </span>
-                      )}
+                      ) : null}
                       <span className="text-slate-500">
                         Inquiry handled by <strong className="text-slate-700">{call.callerName || "Staff"}</strong>
                       </span>

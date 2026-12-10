@@ -69,7 +69,7 @@ export async function POST(request: Request) {
       studentName,
       phone,
       callerName = "Staff",
-      disposition = "Interested",
+      disposition: rawDisposition = "Interested",
       courseInterested = "",
       preferredDomain = "",
       experienceYears = "",
@@ -83,6 +83,16 @@ export async function POST(request: Request) {
       nextFollowUpDate,
       nextFollowUpTime,
     } = body;
+
+    const isAutoUnfilled =
+      String(notes || "").includes("Auto-recorded from Office SIM") ||
+      String(id || "").startsWith("CR-AUTO-") ||
+      String(courseInterested || "") === "Office SIM Call";
+    const disposition = isAutoUnfilled
+      ? (Number(body.durationSeconds) || 0) > 0
+        ? "No Form Submitted"
+        : "Not Answered"
+      : rawDisposition;
 
     const { leads, followUps } = ensureStorage();
 
