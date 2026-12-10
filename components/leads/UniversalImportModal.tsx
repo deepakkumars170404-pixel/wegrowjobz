@@ -25,7 +25,7 @@ interface UniversalImportModalProps {
 }
 
 export function UniversalImportModal({ isOpen, onClose }: UniversalImportModalProps) {
-  const { addLeadsBulk, telecallers, showToast } = useCRM();
+  const { addLeadsBulk, showToast } = useCRM();
 
   const [importMode, setImportMode] = useState<"sheet" | "paste">("sheet");
   const [googleSheetUrl, setGoogleSheetUrl] = useState("");
@@ -316,7 +316,7 @@ export function UniversalImportModal({ isOpen, onClose }: UniversalImportModalPr
               onChange={(e) => setSelectedCaller(e.target.value)}
               className="px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-800 outline-none focus:ring-2 focus:ring-blue-500"
             >
-              {Array.from(new Set(["Muthumeena", "Divya", ...WEGROW_STAFF_MEMBERS, ...(telecallers || []).map((t) => t.name)])).map((staff) => (
+              {["Muthumeena", "Divya"].map((staff) => (
                 <option key={staff} value={staff}>
                   {staff}
                 </option>
