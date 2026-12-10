@@ -7,6 +7,7 @@ import {
   LayoutDashboard,
   Users2,
   PhoneCall,
+  PhoneMissed,
   CalendarClock,
   BarChart3,
   ChevronLeft,
@@ -105,6 +106,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
           title: "Call History & Logs",
           href: "/calls",
           icon: PhoneCall,
+        },
+        {
+          title: "Missed & Unanswered",
+          href: "/missed-calls",
+          icon: PhoneMissed,
         },
         {
           title: "Follow-up Tasks",
