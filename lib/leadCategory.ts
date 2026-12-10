@@ -77,3 +77,42 @@ export function cleanPhone10(raw?: string): string {
   const d = String(raw || "").replace(/\D/g, "");
   return d.length > 10 ? d.slice(-10) : d;
 }
+
+export type ProfileType = "jobseeker" | "recruiter";
+
+export function getProfileType(item: {
+  studentName?: string;
+  student_name?: string;
+  remarks?: string;
+  mindset?: string;
+  status?: string;
+  courseInterested?: string;
+  studentCourse?: string;
+  notes?: any;
+}): ProfileType {
+  const rem = String(item.remarks || "").toLowerCase();
+  const mindset = String(item.mindset || item.status || "").toLowerCase();
+  const name = String(item.studentName || item.student_name || "").toLowerCase();
+  const course = String(item.courseInterested || item.studentCourse || "").toLowerCase();
+  const notesStr = Array.isArray(item.notes)
+    ? item.notes.map((n: any) => String(n?.content || n || "")).join(" ").toLowerCase()
+    : String(item.notes || "").toLowerCase();
+
+  if (
+    rem.includes("[hr / company]") ||
+    notesStr.includes("[hr / company]") ||
+    rem.includes("vacancies:") ||
+    mindset === "requirement open" ||
+    mindset === "not hiring" ||
+    name.includes("pvt ltd") ||
+    name.includes("technologies") ||
+    name.includes("solutions") ||
+    name.includes("software") ||
+    name.includes("infotech") ||
+    name.includes("consultancy") ||
+    course.includes("hr")
+  ) {
+    return "recruiter";
+  }
+  return "jobseeker";
+}

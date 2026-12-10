@@ -24,7 +24,7 @@ import { getISTDate } from "@/lib/ist";
 import { CallRecord, WEGROW_STAFF_MEMBERS } from "@/types";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import { downloadStyledExcelReport, downloadWeeklyStaffExcelReport } from "@/lib/excelExport";
-import { LEAD_CATEGORIES, LeadCategory, getLeadCategory, cleanPhone10 } from "@/lib/leadCategory";
+import { LEAD_CATEGORIES, LeadCategory, getLeadCategory, cleanPhone10, ProfileType, getProfileType } from "@/lib/leadCategory";
 
 export default function CallManagementPage() {
   const { leads, telecallers, currentUser, activeUserRole, auditCallRecord } = useCRM();
@@ -57,6 +57,7 @@ export default function CallManagementPage() {
   const [ownerStatusFilter, setOwnerStatusFilter] = useState<"All" | "Attended" | "Not Attended" | "No Form">("All");
   const [ownerDirectionFilter, setOwnerDirectionFilter] = useState<"All" | "Incoming" | "Outgoing" | "Missed">("All");
   const [ownerCategoryFilter, setOwnerCategoryFilter] = useState<"All" | LeadCategory>("All");
+  const [ownerProfileFilter, setOwnerProfileFilter] = useState<"All" | ProfileType>("All");
   const [ownerDateFilter, setOwnerDateFilter] = useState<string>(() => getLocalIsoDate(0));
   const [ownerSearch, setOwnerSearch] = useState<string>("");
   const [directDbCalls, setDirectDbCalls] = useState<any[]>([]);
@@ -327,6 +328,9 @@ export default function CallManagementPage() {
       if (ownerCategoryFilter !== "All") {
         if (getCallCategory(c) !== ownerCategoryFilter) return false;
       }
+      if (ownerProfileFilter !== "All") {
+        if (getProfileType(c) !== ownerProfileFilter) return false;
+      }
       if (ownerDateFilter !== "All") {
         const callDay = String((c as any).date || c.callDate || "").slice(0, 10);
         if (callDay !== ownerDateFilter) return false;
@@ -358,7 +362,7 @@ export default function CallManagementPage() {
       }
       return true;
     });
-  }, [allCalls, ownerDateFilter, ownerDirectionFilter, ownerCategoryFilter, ownerStaffFilter, ownerStatusFilter, ownerSearch, leadCategoryLookup]);
+  }, [allCalls, ownerDateFilter, ownerDirectionFilter, ownerCategoryFilter, ownerProfileFilter, ownerStaffFilter, ownerStatusFilter, ownerSearch, leadCategoryLookup]);
 
   const ownerTotalCalls = allCalls.length;
   const filteredTotalCalls = filteredOwnerCalls.length;
@@ -718,6 +722,39 @@ export default function CallManagementPage() {
               );
             })}
           </div>
+
+          {/* Profile Type Split: Jobseekers vs Recruiters / HR */}
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <span className="text-xs font-bold text-slate-500 mr-0.5 whitespace-nowrap">Profile:</span>
+            {(
+              [
+                { key: "All", label: `All (${allCalls.length})`, activeCls: "bg-slate-800 text-white border-slate-900" },
+                {
+                  key: "jobseeker",
+                  label: `👤 Jobseekers (${allCalls.filter((c) => getProfileType(c) === "jobseeker").length})`,
+                  activeCls: "bg-blue-600 text-white border-blue-700",
+                },
+                {
+                  key: "recruiter",
+                  label: `🏢 Recruiters / HR (${allCalls.filter((c) => getProfileType(c) === "recruiter").length})`,
+                  activeCls: "bg-purple-600 text-white border-purple-700",
+                },
+              ] as const
+            ).map((p) => (
+              <button
+                key={p.key}
+                type="button"
+                onClick={() => setOwnerProfileFilter(p.key)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold border whitespace-nowrap transition-all cursor-pointer ${
+                  ownerProfileFilter === p.key
+                    ? p.activeCls
+                    : "bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200"
+                }`}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
         </div>
 
         {/* Search Input */}
@@ -810,6 +847,22 @@ export default function CallManagementPage() {
 
                     {/* Right: Badges */}
                     <div className="flex flex-wrap items-center gap-2">
+                      {/* Jobseeker vs Recruiter Badge */}
+                      {(() => {
+                        const pType = getProfileType(call);
+                        return (
+                          <span
+                            className={`px-2.5 py-1 rounded-full text-xs font-bold border shadow-xs ${
+                              pType === "recruiter"
+                                ? "bg-purple-50 text-purple-800 border-purple-200"
+                                : "bg-blue-50 text-blue-800 border-blue-200"
+                            }`}
+                          >
+                            {pType === "recruiter" ? "🏢 Recruiter / HR" : "👤 Jobseeker"}
+                          </span>
+                        );
+                      })()}
+
                       {/* Incoming / Outgoing / Missed Direction Badge */}
                       {(() => {
                         const dir = getCallDirection(call);

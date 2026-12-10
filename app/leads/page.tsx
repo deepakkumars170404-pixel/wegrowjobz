@@ -41,7 +41,7 @@ import { LogCallModal } from "@/components/shared/LogCallModal";
 import { Lead, LeadPriority, LeadStatus, WEGROW_STAFF_MEMBERS } from "@/types";
 import { WEGROW_JOB_DOMAINS } from "@/data/job-domains";
 import { UniversalImportModal } from "@/components/leads/UniversalImportModal";
-import { LEAD_CATEGORIES, LeadCategory, getLeadCategory } from "@/lib/leadCategory";
+import { LEAD_CATEGORIES, LeadCategory, getLeadCategory, ProfileType, getProfileType } from "@/lib/leadCategory";
 
 type LeadCustomView =
   | "all_leads"
@@ -83,6 +83,7 @@ export default function LeadsPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCourse, setSelectedCourse] = useState("All");
   const [selectedCategory, setSelectedCategory] = useState<"All" | LeadCategory>("All");
+  const [selectedProfileType, setSelectedProfileType] = useState<"All" | ProfileType>("All");
   const [selectedSource, setSelectedSource] = useState("All");
   const [selectedStatus, setSelectedStatus] = useState("All");
   const [selectedCaller, setSelectedCaller] = useState("All");
@@ -213,6 +214,9 @@ export default function LeadsPage() {
   const filteredLeads = useMemo(() => {
     const list = leads.filter((lead) => {
       if (selectedCategory !== "All" && getLeadCategory(lead) !== selectedCategory) {
+        return false;
+      }
+      if (selectedProfileType !== "All" && getProfileType(lead) !== selectedProfileType) {
         return false;
       }
 
@@ -403,6 +407,43 @@ export default function LeadsPage() {
             </button>
           );
         })}
+
+        <div className="w-full h-px bg-slate-100 my-1" />
+
+        <span className="text-xs font-extrabold text-slate-500 uppercase tracking-wider mr-1">
+          Profile Type:
+        </span>
+        {(
+          [
+            { key: "All", label: `All Profiles (${leads.length})`, activeCls: "bg-[#142B52] text-white border-[#142B52]" },
+            {
+              key: "jobseeker",
+              label: `👤 Jobseekers / Candidates (${leads.filter((l) => getProfileType(l) === "jobseeker").length})`,
+              activeCls: "bg-blue-600 text-white border-blue-700",
+            },
+            {
+              key: "recruiter",
+              label: `🏢 Recruiters / HR (${leads.filter((l) => getProfileType(l) === "recruiter").length})`,
+              activeCls: "bg-purple-600 text-white border-purple-700",
+            },
+          ] as const
+        ).map((pt) => (
+          <button
+            key={pt.key}
+            type="button"
+            onClick={() => {
+              setSelectedProfileType(pt.key);
+              setCurrentPage(1);
+            }}
+            className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+              selectedProfileType === pt.key
+                ? pt.activeCls
+                : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+            }`}
+          >
+            {pt.label}
+          </button>
+        ))}
       </div>
 
       {/* Top Banner / Actions & Role-Based Views */}
