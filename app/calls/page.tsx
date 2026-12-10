@@ -27,7 +27,7 @@ import { downloadStyledExcelReport, downloadWeeklyStaffExcelReport } from "@/lib
 import { LEAD_CATEGORIES, LeadCategory, getLeadCategory, cleanPhone10 } from "@/lib/leadCategory";
 
 export default function CallManagementPage() {
-  const { leads, telecallers, activeUserRole, auditCallRecord } = useCRM();
+  const { leads, telecallers, currentUser, activeUserRole, auditCallRecord } = useCRM();
 
   const isSupervisor =
     activeUserRole === "Owner" ||
@@ -42,9 +42,17 @@ export default function CallManagementPage() {
   const [auditRating, setAuditRating] = useState<number>(5);
   const [isSubmittingAudit, setIsSubmittingAudit] = useState(false);
 
-  const getLocalIsoDate = (offsetDays = 0) => getISTDate(undefined, offsetDays);
+  // Auto-filter to the logged-in Telecaller when viewing Caller/Telecaller tab
+  useEffect(() => {
+    if (!isSupervisor && currentUser?.name) {
+      setOwnerStaffFilter(currentUser.name);
+    } else if (isSupervisor) {
+      setOwnerStaffFilter("All");
+    }
+  }, [isSupervisor, currentUser?.name]);
 
   // Filters for Audit Oversight Desk
+  const getLocalIsoDate = (offsetDays = 0) => getISTDate(undefined, offsetDays);
   const [ownerStaffFilter, setOwnerStaffFilter] = useState<string>("All");
   const [ownerStatusFilter, setOwnerStatusFilter] = useState<"All" | "Attended" | "Not Attended">("All");
   const [ownerDirectionFilter, setOwnerDirectionFilter] = useState<"All" | "Incoming" | "Outgoing" | "Missed">("All");
@@ -348,7 +356,7 @@ export default function CallManagementPage() {
     return filteredOwnerCalls.reduce((acc, c) => acc + parseCallDurationSec(c), 0);
   }, [filteredOwnerCalls]);
 
-  const dynamicStaffList = useMemo(() => ["Muthumeena"], []);
+  const dynamicStaffList = useMemo(() => ["Muthumeena", "Divya"], []);
 
   const handleDownloadWeeklyStaff = async (staffName: string) => {
     const toDate = getISTDate(undefined, 0);
