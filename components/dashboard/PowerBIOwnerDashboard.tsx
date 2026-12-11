@@ -124,6 +124,29 @@ export const PowerBIOwnerDashboard: React.FC = () => {
     };
   }, [muthuCalls]);
 
+  const dayWiseSplit = useMemo(() => {
+    const map = new Map<
+      string,
+      { date: string; total: number; attended: number; outCut: number; inMissed: number; talkSec: number }
+    >();
+    for (const c of muthuCalls) {
+      const d = new Date(c.created_at);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      const cur = map.get(key) || { date: key, total: 0, attended: 0, outCut: 0, inMissed: 0, talkSec: 0 };
+      cur.total += 1;
+      if ((c.duration_seconds || 0) > 0) {
+        cur.attended += 1;
+        cur.talkSec += c.duration_seconds || 0;
+      } else if (isIncoming(c)) {
+        cur.inMissed += 1;
+      } else {
+        cur.outCut += 1;
+      }
+      map.set(key, cur);
+    }
+    return Array.from(map.values()).sort((a, b) => b.date.localeCompare(a.date));
+  }, [muthuCalls]);
+
   const donutJobzPct = Math.round((deptSplit.jobz / deptSplit.total) * 100);
   const donutDmPct = Math.round((deptSplit.dm / deptSplit.total) * 100);
 
@@ -232,6 +255,64 @@ export const PowerBIOwnerDashboard: React.FC = () => {
             </div>
           </div>
         </div>
+      </div>
+
+      {/* Day-Wise Split Table */}
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+          <div>
+            <h3 className="text-sm font-bold text-slate-900">Muthumeena — Day-Wise Split</h3>
+            <p className="text-[11px] text-slate-500">Daily call counts, attended rate & talk time</p>
+          </div>
+          <span className="text-xs font-semibold text-slate-500">{dayWiseSplit.length} Days</span>
+        </div>
+
+        {dayWiseSplit.length === 0 ? (
+          <div className="p-8 text-center text-xs text-slate-400">No day-wise call data found</div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="bg-slate-50 text-slate-500 uppercase text-[10px] font-bold border-b border-slate-100">
+                  <th className="py-3 px-5">Date</th>
+                  <th className="py-3 px-4 text-center">Total Calls</th>
+                  <th className="py-3 px-4 text-center">Attended</th>
+                  <th className="py-3 px-4 text-center">Picked %</th>
+                  <th className="py-3 px-4 text-center">Outgoing Cut</th>
+                  <th className="py-3 px-4 text-center">Incoming Missed</th>
+                  <th className="py-3 px-5 text-right">Talk Time</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {dayWiseSplit.map((row) => {
+                  const pct = row.total > 0 ? Math.round((row.attended / row.total) * 100) : 0;
+                  const prettyDate = new Date(row.date + "T00:00:00").toLocaleDateString("en-IN", {
+                    day: "2-digit",
+                    month: "short",
+                    year: "numeric",
+                  });
+                  return (
+                    <tr key={row.date} className="hover:bg-slate-50/70">
+                      <td className="py-3 px-5 font-bold text-slate-900 whitespace-nowrap">{prettyDate}</td>
+                      <td className="py-3 px-4 text-center font-bold text-slate-800">{row.total}</td>
+                      <td className="py-3 px-4 text-center font-bold text-emerald-600">{row.attended}</td>
+                      <td className="py-3 px-4 text-center">
+                        <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold">
+                          {pct}%
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 text-center font-semibold text-amber-600">{row.outCut}</td>
+                      <td className="py-3 px-4 text-center font-semibold text-rose-600">{row.inMissed}</td>
+                      <td className="py-3 px-5 text-right font-bold text-indigo-600 whitespace-nowrap">
+                        {fmtTalk(row.talkSec)}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
     </div>
   );
