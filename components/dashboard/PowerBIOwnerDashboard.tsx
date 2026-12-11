@@ -202,38 +202,6 @@ export const PowerBIOwnerDashboard: React.FC = () => {
     return Array.from(map.values()).sort((a, b) => b.date.localeCompare(a.date));
   }, [muthuMonthCalls]);
 
-  const monthlySplit = useMemo(() => {
-    const map = new Map<
-      string,
-      { month: string; days: Set<string>; total: number; attended: number; uniqueSpoken: Set<string>; talkSec: number }
-    >();
-    const curM = getCurrentMonthKey();
-    map.set(curM, { month: curM, days: new Set(), total: 0, attended: 0, uniqueSpoken: new Set(), talkSec: 0 });
-
-    for (const c of muthuCalls) {
-      const dKey = getCallDateKey(c);
-      const mKey = dKey.slice(0, 7);
-      const cur = map.get(mKey) || {
-        month: mKey,
-        days: new Set<string>(),
-        total: 0,
-        attended: 0,
-        uniqueSpoken: new Set<string>(),
-        talkSec: 0,
-      };
-      cur.days.add(dKey);
-      cur.total += 1;
-      if ((c.duration_seconds || 0) > 0) {
-        cur.attended += 1;
-        cur.talkSec += c.duration_seconds || 0;
-        const p = norm10(c.phone);
-        if (p) cur.uniqueSpoken.add(p);
-      }
-      map.set(mKey, cur);
-    }
-    return Array.from(map.values()).sort((a, b) => b.month.localeCompare(a.month));
-  }, [muthuCalls]);
-
   const donutJobzPct = Math.round((deptSplit.jobz / deptSplit.total) * 100);
   const donutDmPct = Math.round((deptSplit.dm / deptSplit.total) * 100);
 
@@ -408,62 +376,6 @@ export const PowerBIOwnerDashboard: React.FC = () => {
             </table>
           </div>
         )}
-      </div>
-
-      {/* Monthly Split Summary (Salary View) */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-        <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
-          <div>
-            <h3 className="text-sm font-bold text-slate-900">Muthumeena — Monthly Split (Salary View)</h3>
-            <p className="text-[11px] text-slate-500">Each month starts fresh at 0 • Click any month row to inspect</p>
-          </div>
-          <span className="text-xs font-semibold text-slate-500">{monthlySplit.length} Months</span>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr className="bg-slate-50 text-slate-500 uppercase text-[10px] font-bold border-b border-slate-100">
-                <th className="py-3 px-5">Month</th>
-                <th className="py-3 px-4 text-center">Active Days</th>
-                <th className="py-3 px-4 text-center">Total Calls</th>
-                <th className="py-3 px-4 text-center">Attended</th>
-                <th className="py-3 px-4 text-center">Unique Leads Spoken</th>
-                <th className="py-3 px-5 text-right">Total Talk Time</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {monthlySplit.map((m) => {
-                const isSel = m.month === selectedMonth;
-                return (
-                  <tr
-                    key={m.month}
-                    onClick={() => setSelectedMonth(m.month)}
-                    className={`cursor-pointer transition-colors ${
-                      isSel ? "bg-indigo-50/60" : "hover:bg-slate-50/70"
-                    }`}
-                  >
-                    <td className="py-3 px-5 font-bold text-slate-900 whitespace-nowrap">
-                      {formatMonthLabel(m.month)}
-                      {m.month === getCurrentMonthKey() && (
-                        <span className="ml-2 text-[10px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold">
-                          Current
-                        </span>
-                      )}
-                    </td>
-                    <td className="py-3 px-4 text-center font-semibold text-slate-700">{m.days.size}</td>
-                    <td className="py-3 px-4 text-center font-bold text-slate-800">{m.total}</td>
-                    <td className="py-3 px-4 text-center font-bold text-emerald-600">{m.attended}</td>
-                    <td className="py-3 px-4 text-center font-bold text-purple-600">{m.uniqueSpoken.size}</td>
-                    <td className="py-3 px-5 text-right font-bold text-indigo-600 whitespace-nowrap">
-                      {fmtTalk(m.talkSec)}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
       </div>
     </div>
   );
