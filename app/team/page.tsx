@@ -216,8 +216,8 @@ export default function TeamPerformancePage() {
     setIsReassignModalOpen(false);
   };
 
-  // Show only Muthumeena in Staff & Attendance
-  const visibleCallers = telecallers.filter((c) => /muthumeena/i.test(c.name));
+  // Show Muthumeena + any newly added future staff (exclude Divya, Vijay, Gopinath)
+  const visibleCallers = telecallers.filter((c) => !/divya|vijay|gopinath/i.test(c.name));
 
   // Sorted by rank or admissions
   const sortedCallers = [...visibleCallers].sort((a, b) => a.rank - b.rank);
@@ -272,8 +272,8 @@ export default function TeamPerformancePage() {
         </div>
       </div>
 
-      {/* 2. Top Summary KPI Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* 2. Top Summary KPI Card */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/90 shadow-soft">
           <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Total Telecallers</span>
           <div className="flex items-baseline justify-between mt-1">
@@ -283,39 +283,6 @@ export default function TeamPerformancePage() {
             </span>
           </div>
           <p className="text-[11px] text-slate-400 mt-1">Calling floor staff strength</p>
-        </div>
-
-        <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/90 shadow-soft">
-          <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Floor Calling Target</span>
-          <div className="flex items-baseline justify-between mt-1">
-            <span className="text-2xl font-black text-blue-700">{totalDailyTarget}</span>
-            <span className="text-xs font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-full border border-blue-200">
-              Daily Target
-            </span>
-          </div>
-          <p className="text-[11px] text-slate-400 mt-1">Target calls across all active staff</p>
-        </div>
-
-        <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/90 shadow-soft">
-          <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Calls Executed Today</span>
-          <div className="flex items-baseline justify-between mt-1">
-            <span className="text-2xl font-black text-emerald-700">{totalCallsDone}</span>
-            <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-              {totalDailyTarget > 0 ? ((totalCallsDone / totalDailyTarget) * 100).toFixed(0) : 0}% Target
-            </span>
-          </div>
-          <p className="text-[11px] text-slate-400 mt-1">Live calls placed from telecaller app</p>
-        </div>
-
-        <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/90 shadow-soft">
-          <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Supervisor Audit Status</span>
-          <div className="flex items-baseline justify-between mt-1">
-            <span className="text-2xl font-black text-purple-700">100%</span>
-            <span className="text-xs font-bold text-purple-700 bg-purple-50 px-2 py-0.5 rounded-full border border-purple-200">
-              Live Audited
-            </span>
-          </div>
-          <p className="text-[11px] text-slate-400 mt-1">Floor monitoring active</p>
         </div>
       </div>
 
@@ -353,18 +320,20 @@ export default function TeamPerformancePage() {
           </span>
         </button>
 
-        <button
-          type="button"
-          onClick={() => setActiveTab("leaderboard")}
-          className={`flex items-center gap-2 px-4 py-3 font-bold text-xs border-b-2 transition-all cursor-pointer ${
-            activeTab === "leaderboard"
-              ? "border-purple-600 text-purple-700 bg-purple-50/50 rounded-t-xl"
-              : "border-transparent text-slate-500 hover:text-slate-800"
-          }`}
-        >
-          <Trophy className="w-4 h-4 text-amber-500" />
-          <span>Leaderboard & Conversions</span>
-        </button>
+        {visibleCallers.length > 1 && (
+          <button
+            type="button"
+            onClick={() => setActiveTab("leaderboard")}
+            className={`flex items-center gap-2 px-4 py-3 font-bold text-xs border-b-2 transition-all cursor-pointer ${
+              activeTab === "leaderboard"
+                ? "border-purple-600 text-purple-700 bg-purple-50/50 rounded-t-xl"
+                : "border-transparent text-slate-500 hover:text-slate-800"
+            }`}
+          >
+            <Trophy className="w-4 h-4 text-amber-500" />
+            <span>Leaderboard & Conversions</span>
+          </button>
+        )}
       </div>
 
       {/* 4. TAB 1: Staff & Floor Allocation */}
