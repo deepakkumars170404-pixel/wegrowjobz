@@ -408,12 +408,9 @@ export default function SettingsPage() {
         <div className="lg:col-span-3 bg-white rounded-2xl p-2 border border-slate-200/90 shadow-xs h-fit space-y-1 text-xs">
           {[
             { id: "postcall_form", label: "Post-Call Form Builder", icon: SlidersHorizontal, badge: "Custom Form" },
-            { id: "company", label: "WeGrow Jobz Profile", icon: Building2 },
             { id: "job_domains", label: "Job Roles & Domains", icon: Briefcase, badge: "Roles" },
             { id: "pipeline", label: "Placement Pipeline Stages", icon: Layers },
-            { id: "calling", label: "Telecalling Parameters", icon: PhoneCall },
             { id: "security", label: "Staff Passwords & Security", icon: KeyRound, badge: "Passwords" },
-            { id: "notifications", label: "Alerts & Notifications", icon: Bell },
           ].map((item) => {
             const Icon = item.icon;
             const isActive = activeTab === item.id;
