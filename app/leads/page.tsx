@@ -90,11 +90,14 @@ export default function LeadsPage() {
   const [selectedPriority, setSelectedPriority] = useState("All");
   const [sortBy, setSortBy] = useState<"upcoming" | "newest" | "oldest">("newest");
 
-  // All combined staff list for filter pills and dropdown
+  // Combined active staff list (Muthumeena + any newly added staff; exclude Divya, Vijay, Gopinath, Thavabalan)
   const allStaffList = useMemo(() => {
-    const set = new Set<string>();
-    WEGROW_STAFF_MEMBERS.forEach((s) => set.add(s));
-    telecallers.forEach((t) => set.add(t.name));
+    const set = new Set<string>(["Muthumeena"]);
+    telecallers.forEach((t) => {
+      if (t.name && !/divya|vijay|gopinath|thavabalan/i.test(t.name)) {
+        set.add(t.name);
+      }
+    });
     return Array.from(set);
   }, [telecallers]);
 
@@ -485,9 +488,16 @@ export default function LeadsPage() {
                 Total Campus Enquiries
               </span>
               <p className="text-lg font-bold text-slate-900 mt-0.5 font-mono">
-                {leads.length} Students
+                {leads.length} Total
               </p>
-              <span className="text-[10px] text-slate-500">All sources combined</span>
+              <div className="flex flex-wrap items-center gap-2 mt-1 text-[10px] font-bold">
+                <span className="text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded border border-blue-200">
+                  👤 {leads.filter((l) => getProfileType(l) === "jobseeker").length} Candidates
+                </span>
+                <span className="text-purple-700 bg-purple-50 px-1.5 py-0.5 rounded border border-purple-200">
+                  🏢 {leads.filter((l) => getProfileType(l) === "recruiter").length} Company HRs
+                </span>
+              </div>
             </div>
 
             <div className="bg-emerald-50/70 rounded-xl p-3 border border-emerald-100">
@@ -517,9 +527,11 @@ export default function LeadsPage() {
                 Caller Floor Distribution
               </span>
               <p className="text-lg font-bold text-amber-950 mt-0.5 font-mono">
-                {telecallers.length} Active Callers
+                {allStaffList.length} Active {allStaffList.length === 1 ? "Caller" : "Callers"}
               </p>
-              <span className="text-[10px] text-amber-800 font-medium">Balanced floor pacing</span>
+              <span className="text-[10px] text-amber-800 font-medium">
+                {allStaffList.join(", ")}
+              </span>
             </div>
           </div>
         </div>
