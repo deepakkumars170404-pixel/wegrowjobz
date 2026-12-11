@@ -72,29 +72,10 @@ export default function LeadDetailPage() {
   // Notes state
   const [newNote, setNewNote] = useState("");
 
-  // WhatsApp demo messages state
-  const [chatMessages, setChatMessages] = useState([
-    {
-      id: "cm-1",
-      sender: "caller",
-      text: `Hello ${lead?.studentName || "Student"}! Thank you for inquiring about ${
-        lead?.courseInterested || "our courses"
-      } at WeGrow Skill Campus.`,
-      time: "Yesterday, 11:30 AM",
-    },
-    {
-      id: "cm-2",
-      sender: "student",
-      text: "Hi, can you share the updated curriculum and batch timing for working professionals?",
-      time: "Yesterday, 02:15 PM",
-    },
-    {
-      id: "cm-3",
-      sender: "caller",
-      text: "Sure! We have weekend classroom batches (Sat & Sun 10 AM to 2 PM) with 100% lab access and 1:1 mentor doubt clearing.",
-      time: "Yesterday, 03:00 PM",
-    },
-  ]);
+  // WhatsApp messages state (starts empty, no hardcoded demo messages)
+  const [chatMessages, setChatMessages] = useState<
+    { id: string; sender: string; text: string; time: string }[]
+  >([]);
   const [chatInput, setChatInput] = useState("");
 
   // Simulated calling modal state
