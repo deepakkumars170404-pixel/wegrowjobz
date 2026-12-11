@@ -47,10 +47,30 @@ function fmtTalk(sec: number): string {
   return `${s}s`;
 }
 
+function getCallDateKey(c: CallRow): string {
+  const cd = (c.call_date || "").trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(cd)) return cd;
+  const d = new Date(c.created_at);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+function getCurrentMonthKey(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
+
+function formatMonthLabel(ym: string): string {
+  return new Date(`${ym}-01T00:00:00`).toLocaleDateString("en-IN", {
+    month: "long",
+    year: "numeric",
+  });
+}
+
 export const PowerBIOwnerDashboard: React.FC = () => {
   const { leads } = useCRM();
   const [calls, setCalls] = useState<CallRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [selectedMonth, setSelectedMonth] = useState<string>(() => getCurrentMonthKey());
 
   const fetchCalls = async () => {
     if (!supabase) {
@@ -121,12 +141,24 @@ export const PowerBIOwnerDashboard: React.FC = () => {
     return { jobz, dm, tech, total };
   }, [muthuLeads]);
 
+  const availableMonths = useMemo(() => {
+    const set = new Set<string>([getCurrentMonthKey()]);
+    for (const c of muthuCalls) {
+      set.add(getCallDateKey(c).slice(0, 7));
+    }
+    return Array.from(set).sort((a, b) => b.localeCompare(a));
+  }, [muthuCalls]);
+
+  const muthuMonthCalls = useMemo(() => {
+    return muthuCalls.filter((c) => getCallDateKey(c).startsWith(selectedMonth));
+  }, [muthuCalls, selectedMonth]);
+
   const callSummary = useMemo(() => {
     let attended = 0;
     let outCut = 0;
     let inMissed = 0;
     let talkSec = 0;
-    for (const c of muthuCalls) {
+    for (const c of muthuMonthCalls) {
       if ((c.duration_seconds || 0) > 0) {
         attended++;
         talkSec += c.duration_seconds || 0;
@@ -136,29 +168,25 @@ export const PowerBIOwnerDashboard: React.FC = () => {
         outCut++;
       }
     }
-    const total = Math.max(1, muthuCalls.length);
+    const total = Math.max(1, muthuMonthCalls.length);
     return {
-      totalCalls: muthuCalls.length,
+      totalCalls: muthuMonthCalls.length,
       attended,
       outCut,
       inMissed,
       talkSec,
-      attPct: Math.round((attended / total) * 100),
-      cutPct: Math.round((outCut / total) * 100),
+      attPct: muthuMonthCalls.length > 0 ? Math.round((attended / total) * 100) : 0,
+      cutPct: muthuMonthCalls.length > 0 ? Math.round((outCut / total) * 100) : 0,
     };
-  }, [muthuCalls]);
+  }, [muthuMonthCalls]);
 
   const dayWiseSplit = useMemo(() => {
     const map = new Map<
       string,
       { date: string; total: number; attended: number; outCut: number; inMissed: number; talkSec: number }
     >();
-    for (const c of muthuCalls) {
-      let key = (c.call_date || "").trim();
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) {
-        const d = new Date(c.created_at);
-        key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-      }
+    for (const c of muthuMonthCalls) {
+      const key = getCallDateKey(c);
       const cur = map.get(key) || { date: key, total: 0, attended: 0, outCut: 0, inMissed: 0, talkSec: 0 };
       cur.total += 1;
       if ((c.duration_seconds || 0) > 0) {
@@ -172,6 +200,38 @@ export const PowerBIOwnerDashboard: React.FC = () => {
       map.set(key, cur);
     }
     return Array.from(map.values()).sort((a, b) => b.date.localeCompare(a.date));
+  }, [muthuMonthCalls]);
+
+  const monthlySplit = useMemo(() => {
+    const map = new Map<
+      string,
+      { month: string; days: Set<string>; total: number; attended: number; uniqueSpoken: Set<string>; talkSec: number }
+    >();
+    const curM = getCurrentMonthKey();
+    map.set(curM, { month: curM, days: new Set(), total: 0, attended: 0, uniqueSpoken: new Set(), talkSec: 0 });
+
+    for (const c of muthuCalls) {
+      const dKey = getCallDateKey(c);
+      const mKey = dKey.slice(0, 7);
+      const cur = map.get(mKey) || {
+        month: mKey,
+        days: new Set<string>(),
+        total: 0,
+        attended: 0,
+        uniqueSpoken: new Set<string>(),
+        talkSec: 0,
+      };
+      cur.days.add(dKey);
+      cur.total += 1;
+      if ((c.duration_seconds || 0) > 0) {
+        cur.attended += 1;
+        cur.talkSec += c.duration_seconds || 0;
+        const p = norm10(c.phone);
+        if (p) cur.uniqueSpoken.add(p);
+      }
+      map.set(mKey, cur);
+    }
+    return Array.from(map.values()).sort((a, b) => b.month.localeCompare(a.month));
   }, [muthuCalls]);
 
   const donutJobzPct = Math.round((deptSplit.jobz / deptSplit.total) * 100);
@@ -179,24 +239,40 @@ export const PowerBIOwnerDashboard: React.FC = () => {
 
   return (
     <div className="space-y-5">
-      {/* Clean Header */}
-      <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex items-center justify-between">
+      {/* Clean Header + Month Selector */}
+      <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
           <div className="p-2 rounded-xl bg-indigo-50 text-indigo-600">
             <BarChart3 className="w-5 h-5" />
           </div>
           <div>
             <h2 className="text-base font-bold text-slate-900">Muthumeena • Executive Analytics</h2>
-            <p className="text-[11px] text-slate-500">Live CRM Overview • Office numbers excluded</p>
+            <p className="text-[11px] text-slate-500">
+              {formatMonthLabel(selectedMonth)} • Fresh monthly tracking (Office numbers excluded)
+            </p>
           </div>
         </div>
-        <button
-          onClick={fetchCalls}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
-          Refresh
-        </button>
+
+        <div className="flex items-center gap-2">
+          <select
+            value={selectedMonth}
+            onChange={(e) => setSelectedMonth(e.target.value)}
+            className="px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-800 focus:outline-none"
+          >
+            {availableMonths.map((m) => (
+              <option key={m} value={m}>
+                {formatMonthLabel(m)}
+              </option>
+            ))}
+          </select>
+          <button
+            onClick={fetchCalls}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
+            Refresh
+          </button>
+        </div>
       </div>
 
       {/* 2 Clean Donut Views */}
@@ -332,6 +408,62 @@ export const PowerBIOwnerDashboard: React.FC = () => {
             </table>
           </div>
         )}
+      </div>
+
+      {/* Monthly Split Summary (Salary View) */}
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+          <div>
+            <h3 className="text-sm font-bold text-slate-900">Muthumeena — Monthly Split (Salary View)</h3>
+            <p className="text-[11px] text-slate-500">Each month starts fresh at 0 • Click any month row to inspect</p>
+          </div>
+          <span className="text-xs font-semibold text-slate-500">{monthlySplit.length} Months</span>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr className="bg-slate-50 text-slate-500 uppercase text-[10px] font-bold border-b border-slate-100">
+                <th className="py-3 px-5">Month</th>
+                <th className="py-3 px-4 text-center">Active Days</th>
+                <th className="py-3 px-4 text-center">Total Calls</th>
+                <th className="py-3 px-4 text-center">Attended</th>
+                <th className="py-3 px-4 text-center">Unique Leads Spoken</th>
+                <th className="py-3 px-5 text-right">Total Talk Time</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {monthlySplit.map((m) => {
+                const isSel = m.month === selectedMonth;
+                return (
+                  <tr
+                    key={m.month}
+                    onClick={() => setSelectedMonth(m.month)}
+                    className={`cursor-pointer transition-colors ${
+                      isSel ? "bg-indigo-50/60" : "hover:bg-slate-50/70"
+                    }`}
+                  >
+                    <td className="py-3 px-5 font-bold text-slate-900 whitespace-nowrap">
+                      {formatMonthLabel(m.month)}
+                      {m.month === getCurrentMonthKey() && (
+                        <span className="ml-2 text-[10px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold">
+                          Current
+                        </span>
+                      )}
+                    </td>
+                    <td className="py-3 px-4 text-center font-semibold text-slate-700">{m.days.size}</td>
+                    <td className="py-3 px-4 text-center font-bold text-slate-800">{m.total}</td>
+                    <td className="py-3 px-4 text-center font-bold text-emerald-600">{m.attended}</td>
+                    <td className="py-3 px-4 text-center font-bold text-purple-600">{m.uniqueSpoken.size}</td>
+                    <td className="py-3 px-5 text-right font-bold text-indigo-600 whitespace-nowrap">
+                      {fmtTalk(m.talkSec)}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   );
