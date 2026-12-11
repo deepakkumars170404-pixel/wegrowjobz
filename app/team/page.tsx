@@ -216,8 +216,8 @@ export default function TeamPerformancePage() {
     setIsReassignModalOpen(false);
   };
 
-  // Show Muthumeena + any newly added future staff (exclude Divya, Vijay, Gopinath)
-  const visibleCallers = telecallers.filter((c) => !/divya|vijay|gopinath/i.test(c.name));
+  // Show Muthumeena + any newly added future staff (exclude Divya, Vijay, Gopinath, Thavabalan)
+  const visibleCallers = telecallers.filter((c) => !/divya|vijay|gopinath|thavabalan/i.test(c.name));
 
   // Sorted by rank or admissions
   const sortedCallers = [...visibleCallers].sort((a, b) => a.rank - b.rank);
@@ -319,21 +319,6 @@ export default function TeamPerformancePage() {
             Live
           </span>
         </button>
-
-        {visibleCallers.length > 1 && (
-          <button
-            type="button"
-            onClick={() => setActiveTab("leaderboard")}
-            className={`flex items-center gap-2 px-4 py-3 font-bold text-xs border-b-2 transition-all cursor-pointer ${
-              activeTab === "leaderboard"
-                ? "border-purple-600 text-purple-700 bg-purple-50/50 rounded-t-xl"
-                : "border-transparent text-slate-500 hover:text-slate-800"
-            }`}
-          >
-            <Trophy className="w-4 h-4 text-amber-500" />
-            <span>Leaderboard & Conversions</span>
-          </button>
-        )}
       </div>
 
       {/* 4. TAB 1: Staff & Floor Allocation */}
@@ -361,10 +346,7 @@ export default function TeamPerformancePage() {
               <thead>
                 <tr className="bg-slate-50 text-slate-500 font-semibold uppercase text-[10px] tracking-wider border-b border-slate-200">
                   <th className="py-3.5 px-4">Telecaller Staff</th>
-                  <th className="py-3.5 px-4">Contact & Session Audit</th>
                   <th className="py-3.5 px-4">Account & Calling Status</th>
-                  <th className="py-3.5 px-4">Daily Target</th>
-                  <th className="py-3.5 px-4">Today&apos;s Progress</th>
                   <th className="py-3.5 px-4 text-right">Floor Actions</th>
                 </tr>
               </thead>
@@ -409,19 +391,6 @@ export default function TeamPerformancePage() {
                             </div>
                             <span className="text-[11px] text-slate-400 block">{caller.role}</span>
                           </div>
-                        </div>
-                      </td>
-
-                      {/* Contact & Session Audit */}
-                      <td className="py-3.5 px-4 font-mono text-slate-700">
-                        <div>
-                          <span>📞 {caller.phone}</span>
-                          <span className="text-[10px] text-slate-400 block truncate max-w-[150px]">
-                            {caller.email}
-                          </span>
-                          <span className="text-[10px] font-sans text-purple-700 block mt-0.5">
-                            🕒 Last: {caller.lastLoginAt || "First login pending"}
-                          </span>
                         </div>
                       </td>
 
@@ -473,71 +442,6 @@ export default function TeamPerformancePage() {
                               <span>Reset Pending (Next Login)</span>
                             </span>
                           )}
-                        </div>
-                      </td>
-
-                      {/* Daily Target Controller */}
-                      <td className="py-3.5 px-4">
-                        {editingTargetId === caller.id ? (
-                          <div className="flex items-center gap-1.5">
-                            <input
-                              type="number"
-                              min={10}
-                              max={200}
-                              value={tempTargetVal}
-                              onChange={(e) => setTempTargetVal(parseInt(e.target.value, 10) || 50)}
-                              className="w-16 px-2 py-1 border border-purple-400 rounded-md text-xs font-bold outline-none"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => {
-                                updateTelecallerTarget(caller.id, tempTargetVal);
-                                setEditingTargetId(null);
-                              }}
-                              className="px-2 py-1 bg-purple-600 text-white rounded-md text-[11px] font-bold"
-                            >
-                              Save
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setEditingTargetId(null)}
-                              className="px-2 py-1 bg-slate-200 text-slate-700 rounded-md text-[11px]"
-                            >
-                              ✕
-                            </button>
-                          </div>
-                        ) : (
-                          <div className="flex items-center gap-2">
-                            <span className="font-bold text-slate-800 text-xs">{target} calls/day</span>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setEditingTargetId(caller.id);
-                                setTempTargetVal(target);
-                              }}
-                              className="text-[11px] text-purple-600 hover:text-purple-800 font-semibold underline cursor-pointer"
-                            >
-                              Edit
-                            </button>
-                          </div>
-                        )}
-                      </td>
-
-                      {/* Progress */}
-                      <td className="py-3.5 px-4 min-w-[140px]">
-                        <div className="space-y-1">
-                          <div className="flex items-center justify-between text-[11px] font-semibold text-slate-600">
-                            <span>{completed} / {target} calls</span>
-                            <span>{pct}%</span>
-                          </div>
-                          <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
-                            <div
-                              className={`h-2 rounded-full transition-all ${
-                                pct >= 80 ? "bg-emerald-500" : pct >= 40 ? "bg-blue-500" : "bg-amber-500"
-                              }`}
-                              style={{ width: `${pct}%` }}
-                            />
-                          </div>
                         </div>
                       </td>
 
