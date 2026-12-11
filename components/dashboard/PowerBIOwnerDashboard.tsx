@@ -15,6 +15,10 @@ interface CallRow {
   duration_seconds: number;
   call_type?: string;
   notes?: string;
+  remarks?: string;
+  call_date?: string;
+  call_time?: string;
+  from_time?: string;
   created_at: string;
 }
 
@@ -76,11 +80,31 @@ export const PowerBIOwnerDashboard: React.FC = () => {
   );
 
   const muthuCalls = useMemo(() => {
-    return calls.filter((r) => {
-      const p = norm10(r.phone);
-      if (!p || isOfficeInternalNumber(p)) return false;
-      return isMuthumeena(r);
+    const sorted = [...calls].sort((a, b) => {
+      const aAuto = String(a.remarks || "").includes("Auto-recorded from Office SIM") ? 1 : 0;
+      const bAuto = String(b.remarks || "").includes("Auto-recorded from Office SIM") ? 1 : 0;
+      return aAuto - bAuto;
     });
+    const seenIds = new Set<string>();
+    const seenSigs = new Set<string>();
+    const out: CallRow[] = [];
+
+    for (const r of sorted) {
+      const p = norm10(r.phone);
+      if (!p || isOfficeInternalNumber(p)) continue;
+      if (!isMuthumeena(r)) continue;
+
+      const idKey = r.id || `${p}_${r.call_date}_${r.call_time}_${r.duration_seconds || 0}`;
+      const cleanTime = String(r.call_time || r.from_time || "").replace(/[^0-9a-zA-Z]/g, "").toLowerCase();
+      const sigKey = `${p}_${String(r.call_date || "").trim()}_${cleanTime}`;
+
+      if (!seenIds.has(idKey) && (!cleanTime || !seenSigs.has(sigKey))) {
+        seenIds.add(idKey);
+        if (cleanTime) seenSigs.add(sigKey);
+        out.push(r);
+      }
+    }
+    return out;
   }, [calls]);
 
   const deptSplit = useMemo(() => {
@@ -130,8 +154,11 @@ export const PowerBIOwnerDashboard: React.FC = () => {
       { date: string; total: number; attended: number; outCut: number; inMissed: number; talkSec: number }
     >();
     for (const c of muthuCalls) {
-      const d = new Date(c.created_at);
-      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      let key = (c.call_date || "").trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) {
+        const d = new Date(c.created_at);
+        key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      }
       const cur = map.get(key) || { date: key, total: 0, attended: 0, outCut: 0, inMissed: 0, talkSec: 0 };
       cur.total += 1;
       if ((c.duration_seconds || 0) > 0) {
