@@ -220,7 +220,7 @@ export const PowerBIOwnerDashboard: React.FC = () => {
             <div
               className="w-36 h-36 rounded-full relative flex items-center justify-center shrink-0"
               style={{
-                background: `conic-gradient(#10b981 0% ${callSummary.attPct}%, #f59e0b ${callSummary.attPct}% ${callSummary.attPct + callSummary.cutPct}%, #f43f5e ${callSummary.attPct + callSummary.cutPct}% 100%)`,
+                background: `conic-gradient(#10b981 0% ${callSummary.attPct}%, #f59e0b ${callSummary.attPct}% 100%)`,
               }}
             >
               <div className="w-24 h-24 rounded-full bg-white flex flex-col items-center justify-center">
@@ -238,15 +238,9 @@ export const PowerBIOwnerDashboard: React.FC = () => {
               </div>
               <div className="flex items-center justify-between">
                 <span className="flex items-center gap-2 font-semibold text-slate-700">
-                  <span className="w-2.5 h-2.5 rounded-full bg-amber-500" /> Outgoing Cut
+                  <span className="w-2.5 h-2.5 rounded-full bg-amber-500" /> Not Attended
                 </span>
                 <span className="font-bold text-slate-900">{callSummary.outCut}</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="flex items-center gap-2 font-semibold text-slate-700">
-                  <span className="w-2.5 h-2.5 rounded-full bg-rose-500" /> Incoming Missed
-                </span>
-                <span className="font-bold text-slate-900">{callSummary.inMissed}</span>
               </div>
               <div className="pt-1 border-t border-slate-100 flex items-center justify-between">
                 <span className="font-semibold text-slate-500">Total Talk Time</span>
@@ -278,8 +272,7 @@ export const PowerBIOwnerDashboard: React.FC = () => {
                   <th className="py-3 px-4 text-center">Total Calls</th>
                   <th className="py-3 px-4 text-center">Attended</th>
                   <th className="py-3 px-4 text-center">Picked %</th>
-                  <th className="py-3 px-4 text-center">Outgoing Cut</th>
-                  <th className="py-3 px-4 text-center">Incoming Missed</th>
+                  <th className="py-3 px-4 text-center">Not Attended</th>
                   <th className="py-3 px-5 text-right">Talk Time</th>
                 </tr>
               </thead>
@@ -302,7 +295,6 @@ export const PowerBIOwnerDashboard: React.FC = () => {
                         </span>
                       </td>
                       <td className="py-3 px-4 text-center font-semibold text-amber-600">{row.outCut}</td>
-                      <td className="py-3 px-4 text-center font-semibold text-rose-600">{row.inMissed}</td>
                       <td className="py-3 px-5 text-right font-bold text-indigo-600 whitespace-nowrap">
                         {fmtTalk(row.talkSec)}
                       </td>
