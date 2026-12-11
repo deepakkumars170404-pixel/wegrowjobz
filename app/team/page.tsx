@@ -216,13 +216,16 @@ export default function TeamPerformancePage() {
     setIsReassignModalOpen(false);
   };
 
+  // Show only Muthumeena in Staff & Attendance
+  const visibleCallers = telecallers.filter((c) => /muthumeena/i.test(c.name));
+
   // Sorted by rank or admissions
-  const sortedCallers = [...telecallers].sort((a, b) => a.rank - b.rank);
+  const sortedCallers = [...visibleCallers].sort((a, b) => a.rank - b.rank);
 
   // Overall totals
-  const totalDailyTarget = telecallers.reduce((acc, c) => acc + (c.dailyTarget || 50), 0);
-  const totalCallsDone = telecallers.reduce((acc, c) => acc + (c.callsCompleted || 0), 0);
-  const activeStaffCount = telecallers.filter((c) => c.status !== "Inactive").length;
+  const totalDailyTarget = visibleCallers.reduce((acc, c) => acc + (c.dailyTarget || 50), 0);
+  const totalCallsDone = visibleCallers.reduce((acc, c) => acc + (c.callsCompleted || 0), 0);
+  const activeStaffCount = visibleCallers.filter((c) => c.status !== "Inactive").length;
 
   return (
     <div className="space-y-6 pb-12">
@@ -274,7 +277,7 @@ export default function TeamPerformancePage() {
         <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/90 shadow-soft">
           <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Total Telecallers</span>
           <div className="flex items-baseline justify-between mt-1">
-            <span className="text-2xl font-black text-slate-900">{telecallers.length}</span>
+            <span className="text-2xl font-black text-slate-900">{visibleCallers.length}</span>
             <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
               {activeStaffCount} Active Floor
             </span>
@@ -330,7 +333,7 @@ export default function TeamPerformancePage() {
           <UserCheck className="w-4 h-4 text-purple-600" />
           <span>Staff & Floor Allocation</span>
           <span className="text-[10px] bg-purple-100 text-purple-800 px-1.5 py-0.2 rounded-full font-bold">
-            {telecallers.length}
+            {visibleCallers.length}
           </span>
         </button>
 
@@ -397,7 +400,7 @@ export default function TeamPerformancePage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {telecallers.map((caller) => {
+                {visibleCallers.map((caller) => {
                   const isFrozen = caller.isFrozen || caller.status === "Inactive";
                   const isActive = !isFrozen;
                   const isResetPending = !!caller.mustChangePassword;
@@ -689,7 +692,7 @@ export default function TeamPerformancePage() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {telecallers.map((caller) => {
+            {visibleCallers.map((caller) => {
               const sessions = liveAttMap[String(caller.name || "").toLowerCase().trim()] || [];
               const firstAtt = sessions.length > 0 ? sessions[0] : null;
               const att = sessions.length > 0 ? sessions[sessions.length - 1] : null;
