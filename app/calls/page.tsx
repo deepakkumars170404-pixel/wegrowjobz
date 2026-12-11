@@ -462,8 +462,8 @@ export default function CallManagementPage() {
         </div>
       </div>
 
-      {/* 2. Top 5 Executive KPI Cards (Dynamic from DB & Selected Filters) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+      {/* 2. Top 4 Executive KPI Cards (Dynamic from DB & Selected Filters) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white rounded-2xl p-5 border border-slate-200/90 shadow-soft space-y-1">
           <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Total Calls</span>
           <div className="flex items-baseline justify-between">
@@ -511,19 +511,6 @@ export default function CallManagementPage() {
             </span>
           </div>
           <p className="text-[11px] text-rose-600/80">Disconnected / Not Answered</p>
-        </div>
-
-        <div className="bg-white rounded-2xl p-5 border border-slate-200/90 shadow-soft space-y-1">
-          <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Telecaller Staff</span>
-          <div className="flex items-baseline justify-between">
-            <span className="text-2xl font-black text-slate-900">
-              {ownerStaffFilter === "All" ? `${dynamicStaffList.length} Staff` : ownerStaffFilter}
-            </span>
-            <span className="text-xs font-semibold text-emerald-600">DB Live</span>
-          </div>
-          <p className="text-[11px] text-slate-400 truncate">
-            {ownerStaffFilter === "All" ? dynamicStaffList.join(", ") : `${filteredTotalCalls} filtered calls`}
-          </p>
         </div>
       </div>
 
@@ -825,9 +812,20 @@ export default function CallManagementPage() {
                             {call.studentPhone}
                           </span>
                         </div>
-                        <p className="text-[11px] text-slate-500 mt-0.5">
-                          Course: <strong className="text-slate-700">{call.studentCourse}</strong>
-                        </p>
+                        {(() => {
+                          const pType = getProfileType(call);
+                          const rawRole = (call.courseInterested || call.studentCourse || "").trim();
+                          const isGeneric = !rawRole || /^(office sim call|general enquiry|job candidate|candidate|unknown)$/i.test(rawRole);
+                          if (isGeneric) return null;
+                          return (
+                            <p className="text-[11px] text-slate-600 mt-0.5">
+                              {pType === "recruiter" ? "Hiring For: " : "Interested Role: "}
+                              <strong className={pType === "recruiter" ? "text-purple-700" : "text-blue-700"}>
+                                {rawRole}
+                              </strong>
+                            </p>
+                          );
+                        })()}
                         {(call.qualification || call.collegeName) && (
                           <div className="flex flex-wrap items-center gap-1.5 mt-1 text-[11px]">
                             {call.qualification && (
@@ -973,9 +971,6 @@ export default function CallManagementPage() {
                           Mindset: {mindsetVal}
                         </span>
                       ) : null}
-                      <span className="text-slate-500">
-                        Inquiry handled by <strong className="text-slate-700">{call.callerName || "Staff"}</strong>
-                      </span>
                       {call.auditNote && (
                         <span className="text-purple-700 font-semibold bg-purple-50 px-2 py-0.5 rounded border border-purple-200">
                           Supervisor: &quot;{call.auditNote}&quot;
@@ -984,9 +979,9 @@ export default function CallManagementPage() {
                     </div>
 
                     <div className="flex items-center gap-2">
-                      {call.remarks && (
+                      {call.remarks && !String(call.remarks).includes("Auto-recorded from Office SIM") && (
                         <p className="text-slate-700 italic max-w-md truncate mr-2">
-                          &quot;{!attended ? call.remarks.replace(/Spoke for [^.]+\./i, "Missed / Ringing only (0s).") : call.remarks}&quot;
+                          &quot;{call.remarks}&quot;
                         </p>
                       )}
 
