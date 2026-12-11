@@ -131,16 +131,10 @@ export default function CourseLibraryPage() {
                 </div>
 
                 {/* Key Course Stats */}
-                <div className="grid grid-cols-2 gap-2 bg-slate-50 p-3 rounded-xl text-xs">
+                <div className="bg-slate-50 p-3 rounded-xl text-xs">
                   <div>
                     <span className="text-slate-400 block text-[10px]">Duration</span>
                     <span className="font-semibold text-slate-800">{course.duration}</span>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block text-[10px]">Investment (Fee)</span>
-                    <span className="font-bold text-[#142B52]">
-                      {formatINR(course.fee)}
-                    </span>
                   </div>
                 </div>
 
@@ -188,8 +182,6 @@ export default function CourseLibraryPage() {
               </h2>
               <div className="flex items-center gap-4 mt-2 text-xs text-slate-300">
                 <span>Duration: <strong className="text-white">{selectedCourse.duration}</strong></span>
-                <span>•</span>
-                <span>Tuition Fee: <strong className="text-[#D5A52B] font-bold text-sm">{formatINR(selectedCourse.fee)}</strong></span>
               </div>
             </div>
 
