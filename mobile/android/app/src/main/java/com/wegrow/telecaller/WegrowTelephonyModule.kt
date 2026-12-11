@@ -20,6 +20,7 @@ import android.telephony.SubscriptionManager
 import android.util.Log
 import androidx.core.content.FileProvider
 import com.facebook.react.bridge.Arguments
+import com.facebook.react.bridge.LifecycleEventListener
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
@@ -30,7 +31,7 @@ import com.facebook.react.modules.core.DeviceEventManagerModule
 import java.io.File
 
 class WegrowTelephonyModule(private val reactContext: ReactApplicationContext) :
-    ReactContextBaseJavaModule(reactContext), WegrowInCallService.Companion.CallStateListener {
+    ReactContextBaseJavaModule(reactContext), WegrowInCallService.Companion.CallStateListener, LifecycleEventListener {
 
     companion object {
         private const val TAG = "WegrowTelephony"
@@ -40,7 +41,9 @@ class WegrowTelephonyModule(private val reactContext: ReactApplicationContext) :
         fun sendEvent(eventName: String, params: Any?) {
             try {
                 if (eventName == "onOfficeCallLogged" && params is WritableMap) {
-                    pendingOfficeCall = params
+                    val copy = Arguments.createMap()
+                    copy.merge(params)
+                    pendingOfficeCall = copy
                 }
                 reactContextInstance
                     ?.getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
@@ -54,9 +57,57 @@ class WegrowTelephonyModule(private val reactContext: ReactApplicationContext) :
     init {
         reactContextInstance = reactContext
         WegrowInCallService.listener = this
+        reactContext.addLifecycleEventListener(this)
+        // Register dynamic PHONE_STATE receiver & CallLog observer so Oppo/ColorOS never misses call end
+        try {
+            val receiver = WegrowPhoneStateReceiver()
+            val filter = IntentFilter(android.telephony.TelephonyManager.ACTION_PHONE_STATE_CHANGED)
+            if (Build.VERSION.SDK_INT >= 33) {
+                reactContext.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
+            } else {
+                reactContext.registerReceiver(receiver, filter)
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Dynamic phone receiver reg failed: ${e.message}")
+        }
+        try {
+            val observer = object : android.database.ContentObserver(Handler(Looper.getMainLooper())) {
+                override fun onChange(selfChange: Boolean) {
+                    super.onChange(selfChange)
+                    Handler(Looper.getMainLooper()).postDelayed({
+                        WegrowPhoneStateReceiver.checkAndNotifyOfficeCall(reactContext)
+                    }, 500)
+                }
+            }
+            reactContext.contentResolver.registerContentObserver(
+                android.provider.CallLog.Calls.CONTENT_URI,
+                true,
+                observer
+            )
+        } catch (e: Exception) {
+            Log.w(TAG, "CallLog ContentObserver reg failed: ${e.message}")
+        }
     }
 
     override fun getName(): String = "WegrowTelephony"
+
+    override fun onHostResume() {
+        Handler(Looper.getMainLooper()).postDelayed({
+            WegrowPhoneStateReceiver.checkAndNotifyOfficeCall(reactContext)
+        }, 400)
+    }
+
+    override fun onHostPause() {}
+
+    override fun onHostDestroy() {}
+
+    @ReactMethod
+    fun setActiveCallerName(name: String) {
+        try {
+            val prefs = reactContext.getSharedPreferences("wegrow_sim_prefs", Context.MODE_PRIVATE)
+            prefs.edit().putString("active_caller_name", name.trim()).apply()
+        } catch (_: Exception) {}
+    }
 
     override fun onCallStateUpdate(
         state: String,

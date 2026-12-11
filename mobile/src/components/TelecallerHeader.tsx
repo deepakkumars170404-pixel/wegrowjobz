@@ -69,24 +69,14 @@ export const TelecallerHeader: React.FC<TelecallerHeaderProps> = ({
         </View>
       </TouchableOpacity>
 
-      {/* Middle: Calls Count & Spoken Talk Time */}
-      <View style={styles.metricsRow}>
-        <View style={styles.metricItem}>
-          <Text style={styles.metricLabel}>Calls</Text>
-          <Text style={styles.metricValue}>{completedCalls}</Text>
+      {/* Center: Compact Today Calls & Talk Time */}
+      <View style={styles.metricsBox}>
+        <View style={styles.metricPill}>
+          <PhoneCall size={11} color="#1D4ED8" strokeWidth={2.5} />
+          <Text style={styles.metricText}>{completedCalls}</Text>
         </View>
-
-        <View style={styles.metricDivider} />
-
-        <View style={styles.metricItem}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
-            <PhoneCall size={10} color="#16A34A" />
-            <Text style={styles.metricLabel}>Talk Time</Text>
-          </View>
-          <Text style={[styles.metricValue, { color: "#16A34A" }]}>
-            {formatSec(spokenSeconds)}
-          </Text>
-        </View>
+        <Text style={styles.metricDot}>•</Text>
+        <Text style={styles.metricTime}>{formatSec(spokenSeconds)}</Text>
       </View>
 
       {/* Right: Dedicated Punch In / Punch Out Button */}
@@ -115,11 +105,11 @@ const styles = StyleSheet.create({
   card: {
     backgroundColor: "#FFFFFF",
     borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    marginHorizontal: 12,
-    marginTop: 6,
-    marginBottom: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    marginHorizontal: 10,
+    marginTop: 4,
+    marginBottom: 4,
     borderWidth: 1,
     borderColor: "#E2E8F0",
     flexDirection: "row",
@@ -166,6 +156,37 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "800",
     color: "#0F172A",
+  },
+  metricsBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#EFF6FF",
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: "#BFDBFE",
+    gap: 5,
+  },
+  metricPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+  },
+  metricText: {
+    fontSize: 12,
+    fontWeight: "800",
+    color: "#1E3A8A",
+  },
+  metricDot: {
+    fontSize: 11,
+    color: "#93C5FD",
+    fontWeight: "700",
+  },
+  metricTime: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: "#047857",
   },
   metricsRow: {
     flexDirection: "row",

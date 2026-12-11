@@ -159,15 +159,8 @@ export const SettingsScreen: React.FC = () => {
             );
           })}
         </View>
-        <TextInput
-          style={styles.input}
-          placeholder="e.g. Muthumeena"
-          placeholderTextColor={THEME.colors.textMuted}
-          value={callerName}
-          onChangeText={setCallerName}
-        />
         <Text style={styles.helpText}>
-          This staff name will be automatically tagged on all call logs and follow-up activities in Supabase CRM.
+          Selected staff name is automatically tagged on all your calls.
         </Text>
       </View>
 
@@ -307,58 +300,6 @@ export const SettingsScreen: React.FC = () => {
               <Text style={{ color: "#FFFFFF", fontSize: 12, fontWeight: "700" }}>Enable</Text>
             </TouchableOpacity>
           )}
-        </View>
-      </View>
-
-      {/* Safety Guard Status */}
-      <View style={styles.card}>
-        <View style={styles.guardHeader}>
-          <Text style={styles.label}>STRICT SAFETY GUARD</Text>
-          <View style={styles.lockedBadge}>
-            <Text style={styles.lockedText}>LOCKED ON</Text>
-          </View>
-        </View>
-        <Text style={styles.guardDesc}>
-          • Number <Text style={styles.boldRed}>9952337331</Text> is strictly and permanently blocked from being dialed or messaged on this device.
-        </Text>
-      </View>
-
-      {/* Offline Sync Status */}
-      <View style={styles.card}>
-        <Text style={styles.label}>OFFLINE QUEUE & SYNC</Text>
-        <View style={styles.syncRow}>
-          <Text style={styles.syncCountText}>
-            {pendingCount} offline calls waiting to sync
-          </Text>
-          <TouchableOpacity
-            style={[styles.syncNowBtn, pendingCount === 0 && styles.syncNowDisabled]}
-            onPress={handleSyncPending}
-            disabled={pendingCount === 0}
-          >
-            <Text style={styles.syncNowText}>Sync Now</Text>
-          </TouchableOpacity>
-        </View>
-      </View>
-
-      {/* Local Call Recording Settings */}
-      <View style={styles.card}>
-        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-          <View style={{ flex: 1, marginRight: 8 }}>
-            <Text style={{ fontSize: 13, fontWeight: "700", color: "#1E293B" }}>Local Call Recording</Text>
-            <Text style={{ fontSize: 11, color: "#16A34A", fontWeight: "600" }}>✓ Always Enabled • Audio saved to internal storage</Text>
-          </View>
-          <View
-            style={{
-              backgroundColor: "#16A34A",
-              paddingHorizontal: 12,
-              paddingVertical: 6,
-              borderRadius: 20,
-            }}
-          >
-            <Text style={{ color: "#FFFFFF", fontWeight: "800", fontSize: 11 }}>
-              ALWAYS ON
-            </Text>
-          </View>
         </View>
       </View>
 

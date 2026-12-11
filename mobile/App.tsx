@@ -20,7 +20,6 @@ LogBox.ignoreAllLogs(true);
 import { StatusBar } from "expo-status-bar";
 import { THEME } from "./src/constants/theme";
 import { QueueScreen } from "./src/screens/QueueScreen";
-import { DialerScreen } from "./src/screens/DialerScreen";
 import { DashboardScreen } from "./src/screens/DashboardScreen";
 import { SettingsScreen } from "./src/screens/SettingsScreen";
 import { ActiveCallOverlay } from "./src/components/ActiveCallOverlay";
@@ -33,12 +32,15 @@ import { Lead, StaffMember, AppMode, AttendanceRecord, CallRecord } from "./src/
 import { ApiService } from "./src/services/api";
 import { StorageService } from "./src/services/storage";
 import { TelephonyService, OfficeCallLoggedEvent } from "./src/services/telephony";
+import { getISTDate } from "./src/utils/ist";
 
-type Tab = "queue" | "dialer" | "dashboard" | "settings";
+type Tab = "queue" | "dashboard" | "settings";
 
 export default function App() {
   const [currentTab, setCurrentTab] = useState<Tab>("queue");
   const [modalLead, setModalLead] = useState<Lead | null>(null);
+  const [editingCallRecord, setEditingCallRecord] = useState<CallRecord | null>(null);
+  const [modalCallType, setModalCallType] = useState<"INCOMING" | "OUTGOING" | "MISSED">("OUTGOING");
   const [modalDuration, setModalDuration] = useState<number>(0);
   const [modalStartMs, setModalStartMs] = useState<number | undefined>(undefined);
   const [modalEndMs, setModalEndMs] = useState<number | undefined>(undefined);
@@ -93,6 +95,7 @@ export default function App() {
       const settings = await StorageService.getSettings();
       const staff = (settings.callerName as StaffMember) || "Muthumeena";
       setActiveStaff(staff);
+      try { (require("react-native").NativeModules?.WegrowTelephony)?.setActiveCallerName?.(staff); } catch {}
 
       // Check today's attendance for this staff
       const att = await StorageService.getTodayAttendance(staff);
@@ -111,6 +114,49 @@ export default function App() {
 
       setCompletedCallsCount(metrics.totalCalls);
       setSpokenSeconds(metrics.spokenSeconds);
+
+      // Sync today's call count & talk time from server so app matches website
+      ApiService.fetchAllCalls()
+        .then((res) => {
+          if (!res?.calls) return;
+          const now = new Date();
+          const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+          const todayDmy = `${String(now.getDate()).padStart(2, "0")}/${String(now.getMonth() + 1).padStart(2, "0")}/${now.getFullYear()}`;
+          const staffLower = (staff || "").toLowerCase();
+          const todayStaffCalls = res.calls.filter((c) => {
+            const rawDate = c.callDate || (c as any).date || (c as any).createdAt || c.timestamp || "";
+            let isToday = false;
+            if (typeof rawDate === "number") {
+              const d = new Date(rawDate);
+              const dIso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+              isToday = dIso === todayIso;
+            } else {
+              const s = String(rawDate).trim();
+              if (s.startsWith(todayIso) || s.startsWith(todayDmy)) {
+                isToday = true;
+              } else if (s) {
+                const p = new Date(s);
+                if (!isNaN(p.getTime())) {
+                  const pIso = `${p.getFullYear()}-${String(p.getMonth() + 1).padStart(2, "0")}-${String(p.getDate()).padStart(2, "0")}`;
+                  isToday = pIso === todayIso;
+                }
+              }
+            }
+            const cCaller = String(c.callerName || (c as any).staffName || "").toLowerCase();
+            return isToday && (!staffLower || !cCaller || cCaller.includes(staffLower));
+          });
+          const serverTotal = todayStaffCalls.length;
+          const serverSecs = todayStaffCalls.reduce((sum, c) => {
+            if (typeof c.durationSeconds === "number" && c.durationSeconds >= 0) return sum + c.durationSeconds;
+            const dStr = String((c as any).duration || "");
+            const mMatch = dStr.match(/(\d+)\s*m/i);
+            const sMatch = dStr.match(/(\d+)\s*s/i);
+            return sum + (mMatch ? parseInt(mMatch[1], 10) * 60 : 0) + (sMatch ? parseInt(sMatch[1], 10) : 0);
+          }, 0);
+          setCompletedCallsCount((prev) => Math.max(prev, serverTotal));
+          setSpokenSeconds((prev) => Math.max(prev, serverSecs));
+        })
+        .catch(() => {});
 
       // Sync offline calls in background
       ApiService.syncPendingCalls().catch(() => {});
@@ -148,6 +194,7 @@ export default function App() {
   // Handle Staff Selection & Punch In
   const handleSelectAndPunchIn = async (staff: StaffMember) => {
     setActiveStaff(staff);
+    try { (require("react-native").NativeModules?.WegrowTelephony)?.setActiveCallerName?.(staff); } catch {}
     await StorageService.saveSettings({ callerName: staff });
 
     const newAtt = await StorageService.punchInAttendance(staff);
@@ -162,8 +209,13 @@ export default function App() {
     setIsPunchedIn(true);
     setIsStaffSelectVisible(false);
 
-    // Sync attendance to Supabase Cloud
-    ApiService.syncAttendanceRecord(newAtt).catch(() => {});
+    // Sync attendance to Supabase Cloud & Website API immediately (with retry)
+    const ok = await ApiService.syncAttendanceRecord(newAtt);
+    if (!ok) {
+      setTimeout(() => {
+        ApiService.syncAttendanceRecord(newAtt).catch(() => {});
+      }, 3000);
+    }
   };
 
   // Handle Dedicated Punch Out Toggle
@@ -184,12 +236,12 @@ export default function App() {
           style: "destructive",
           onPress: async () => {
             const history = await StorageService.getCallHistory();
-            const todayStr = new Date().toISOString().split("T")[0];
+            const todayStr = getISTDate();
             const todayCalls = history.filter((h) => {
               if (h.callDate && h.callDate.startsWith(todayStr)) return true;
               if (h.callStartTime && h.callStartTime.startsWith(todayStr)) return true;
               if (h.timestamp) {
-                const tsDate = new Date(h.timestamp).toISOString().split("T")[0];
+                const tsDate = getISTDate(h.timestamp);
                 if (tsDate === todayStr) return true;
               }
               return false;
@@ -207,8 +259,13 @@ export default function App() {
               setTodayCallsForReport(todayCalls);
               setIsPunchOutModalVisible(true);
 
-              // Sync attendance to cloud
-              ApiService.syncAttendanceRecord(updatedAtt).catch(() => {});
+              // Sync attendance to cloud & Website API immediately (with retry)
+              const ok = await ApiService.syncAttendanceRecord(updatedAtt);
+              if (!ok) {
+                setTimeout(() => {
+                  ApiService.syncAttendanceRecord(updatedAtt).catch(() => {});
+                }, 3000);
+              }
             }
           },
         },
@@ -224,6 +281,7 @@ export default function App() {
     endMs?: number;
     lead: Lead | null;
     recordingPath?: string;
+    callType?: "INCOMING" | "OUTGOING" | "MISSED";
   }) => {
     isCallingRef.current = false;
 
@@ -247,7 +305,7 @@ export default function App() {
       email: "",
       courseInterested: "",
       leadSource: "Direct Phone Call",
-      enquiryDate: new Date().toISOString().split("T")[0],
+      enquiryDate: getISTDate(),
       nextFollowUpDate: "",
       nextFollowUpTime: "",
       assignedCaller: activeStaff,
@@ -257,6 +315,8 @@ export default function App() {
       appMode,
     };
 
+    setEditingCallRecord(null);
+    setModalCallType(callData.callType || "OUTGOING");
     setModalLead(targetLead);
     setModalDuration(callData.durationSeconds);
     setModalStartMs(callData.startMs);
@@ -275,8 +335,32 @@ export default function App() {
       const cleanPhone = (event.phoneNumber || "").replace(/\D/g, "").slice(-10);
       if (!cleanPhone || cleanPhone.length < 7) return;
 
-      // 1. Auto-save raw call to Supabase & local DB immediately
-      const res = await ApiService.autoLogOfficeCall({
+      // 1. Fetch existing lead from local unified database fast
+      const existingLead = await StorageService.lookupLeadUnified(cleanPhone);
+
+      // 2. Open Post-Call Form / Candidate Quick Registration Form IMMEDIATELY (non-blocking)
+      const callStart = event.timestamp || Date.now();
+      const callEnd = callStart + ((event.durationSeconds || 0) * 1000);
+
+      const mappedType: "INCOMING" | "OUTGOING" | "MISSED" =
+        event.isMissed || event.callType === "MISSED" || event.callType === "REJECTED"
+          ? "MISSED"
+          : event.isIncoming || event.callType === "INCOMING"
+          ? "INCOMING"
+          : "OUTGOING";
+
+      handleCallEnded({
+        phoneNumber: cleanPhone,
+        studentName: existingLead?.studentName || "Job Candidate",
+        durationSeconds: event.durationSeconds,
+        startMs: callStart,
+        endMs: callEnd,
+        lead: existingLead || null,
+        callType: mappedType,
+      });
+
+      // 3. Auto-save raw call to Supabase & local DB in background without blocking the form
+      ApiService.autoLogOfficeCall({
         phone: cleanPhone,
         durationSeconds: event.durationSeconds,
         callType: event.callType,
@@ -284,37 +368,8 @@ export default function App() {
         isIncoming: event.isIncoming,
         timestamp: event.timestamp,
         callerName: activeStaff,
-      });
-
-      // 2. Fetch existing lead from unified database
-      const existingLead = await StorageService.lookupLeadUnified(cleanPhone);
-
-      // 3. Open Post-Call Form / Candidate Quick Registration Form
-      const callStart = event.timestamp || Date.now();
-      const callEnd = callStart + ((event.durationSeconds || 0) * 1000);
-
-      handleCallEnded({
-        phoneNumber: cleanPhone,
-        studentName: existingLead?.studentName || (res?.isNewCandidate ? "New Candidate" : "Job Candidate"),
-        durationSeconds: event.durationSeconds,
-        startMs: callStart,
-        endMs: callEnd,
-        lead: existingLead || (res?.leadId ? {
-          id: res.leadId,
-          studentName: "New Candidate",
-          phone: cleanPhone,
-          email: "",
-          courseInterested: "",
-          leadSource: event.isIncoming ? "Office SIM Incoming Call" : "Office SIM Call",
-          enquiryDate: new Date().toISOString().split("T")[0],
-          nextFollowUpDate: "",
-          nextFollowUpTime: "",
-          assignedCaller: activeStaff,
-          status: "New",
-          priority: "Warm",
-          stage: "New Enquiry",
-          appMode: "jobz",
-        } : null),
+      }).catch((err) => {
+        console.warn("[WeGrow] Background autoLogOfficeCall failed:", err);
       });
     };
 
@@ -428,27 +483,7 @@ export default function App() {
     <SafeAreaView style={styles.container}>
       <StatusBar style="dark" backgroundColor="#FFFFFF" />
 
-      {/* Top Bar: Official WeGrow JobZ Logo & Staff Shortcut */}
-      <View style={styles.topBar}>
-        <Image
-          source={require("./assets/wegrow_jobz_logo.png")}
-          style={styles.jobzTopLogo}
-          resizeMode="contain"
-        />
-
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-          {/* Change Staff Shortcut */}
-          <TouchableOpacity
-            style={styles.switchStaffBtn}
-            onPress={() => setIsStaffSelectVisible(true)}
-            activeOpacity={0.7}
-          >
-            <Text style={styles.switchStaffText}>👤 {activeStaff}</Text>
-          </TouchableOpacity>
-        </View>
-      </View>
-
-      {/* Clean Telecaller Status Bar (No Target Bar, No Idle Timer) */}
+      {/* Single Clean 1-Line Header: Staff Name + Calls/Time + Punch In/Out */}
       <TelecallerHeader
         completedCalls={completedCallsCount}
         spokenSeconds={spokenSeconds}
@@ -464,14 +499,70 @@ export default function App() {
           <QueueScreen
             appMode={appMode}
             onOpenCallModal={(lead: Lead) => {
+              setEditingCallRecord(null);
               setModalLead(lead);
               setModalDuration(0);
               setIsModalVisible(true);
             }}
           />
         )}
-        {currentTab === "dialer" && <DialerScreen appMode={appMode} />}
-        {currentTab === "dashboard" && <DashboardScreen />}
+        {currentTab === "dashboard" && (
+          <DashboardScreen
+            onAddManualCall={() => {
+              setEditingCallRecord(null);
+              setModalLead({
+                id: `manual-${Date.now()}`,
+                studentName: "",
+                phone: "",
+                email: "",
+                courseInterested: "",
+                leadSource: "Manual Entry",
+                enquiryDate: getISTDate(),
+                nextFollowUpDate: "",
+                nextFollowUpTime: "",
+                assignedCaller: activeStaff,
+                status: "New",
+                priority: "Warm",
+                stage: "New Enquiry",
+                appMode,
+              });
+              setModalDuration(0);
+              setModalStartMs(Date.now());
+              setModalEndMs(Date.now());
+              setIsModalVisible(true);
+            }}
+            onEditCall={(call) => {
+              const dur = typeof call.durationSeconds === "number" ? call.durationSeconds : 0;
+              setEditingCallRecord(call);
+              setModalLead({
+                id: call.leadId || call.id || `edit-${Date.now()}`,
+                studentName: call.studentName || "",
+                phone: call.phone || call.studentPhone || "",
+                email: "",
+                courseInterested: call.courseInterested || "",
+                preferredDomain: call.preferredDomain || call.courseInterested || "",
+                experienceYears: call.experienceYears || "",
+                expectedSalary: call.expectedSalary || "",
+                qualification: call.qualification || "",
+                passedOutYear: call.passedOutYear || "",
+                collegeName: call.collegeName || "",
+                leadSource: "Edited Call Record",
+                enquiryDate: call.callDate || getISTDate(),
+                nextFollowUpDate: call.nextFollowUpDate || "",
+                nextFollowUpTime: call.nextFollowUpTime || "",
+                assignedCaller: call.callerName || activeStaff,
+                status: (call.disposition as any) || "Interested",
+                priority: "Warm",
+                stage: "Contacted",
+                appMode,
+              });
+              setModalDuration(dur);
+              setModalStartMs(call.timestamp || Date.now());
+              setModalEndMs((call.timestamp || Date.now()) + dur * 1000);
+              setIsModalVisible(true);
+            }}
+          />
+        )}
         {currentTab === "settings" && <SettingsScreen />}
       </View>
 
@@ -488,6 +579,8 @@ export default function App() {
       <CallModal
         visible={isModalVisible}
         lead={modalLead}
+        editingCall={editingCallRecord}
+        callType={modalCallType}
         durationSeconds={modalDuration}
         startMs={modalStartMs}
         endMs={modalEndMs}
@@ -543,7 +636,7 @@ export default function App() {
         />
       )}
 
-      {/* Bottom Navigation */}
+      {/* Bottom Navigation (3 Clean Tabs) */}
       <View style={styles.bottomNav}>
         <TouchableOpacity
           style={[styles.navItem, currentTab === "queue" && styles.navItemActive]}
@@ -551,14 +644,6 @@ export default function App() {
         >
           <ListFilter size={20} color={currentTab === "queue" ? THEME.colors.primary : "#94A3B8"} />
           <Text style={[styles.navText, currentTab === "queue" && styles.navTextActive]}>Queue</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[styles.navItem, currentTab === "dialer" && styles.navItemActive]}
-          onPress={() => setCurrentTab("dialer")}
-        >
-          <PhoneCall size={20} color={currentTab === "dialer" ? THEME.colors.primary : "#94A3B8"} />
-          <Text style={[styles.navText, currentTab === "dialer" && styles.navTextActive]}>Dialer</Text>
         </TouchableOpacity>
 
         <TouchableOpacity
@@ -592,14 +677,14 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingVertical: 4,
     backgroundColor: "#FFFFFF",
     borderBottomWidth: 1,
     borderBottomColor: "#E2E8F0",
   },
   jobzTopLogo: {
-    width: 145,
-    height: 38,
+    width: 115,
+    height: 28,
   },
   modeSwitcher: {
     flexDirection: "row",

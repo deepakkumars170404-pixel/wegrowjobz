@@ -21,6 +21,7 @@ import { WEGROW_INSTITUTE_COURSES } from "../data/instituteCourses";
 import { ALL_JOB_ROLES, EXPERIENCE_LEVELS, SALARY_RANGES, NOTICE_PERIODS } from "../data/jobData";
 import { TelephonyService } from "../services/telephony";
 import { LiveClock } from "../components/LiveClock";
+import { getISTDate, formatISTTimeSec } from "../utils/ist";
 import {
   User,
   Sparkles,
@@ -39,6 +40,8 @@ import {
 interface CallModalProps {
   visible: boolean;
   lead: Lead | null;
+  editingCall?: CallRecord | null;
+  callType?: "INCOMING" | "OUTGOING" | "MISSED";
   durationSeconds: number;
   startMs?: number;
   endMs?: number;
@@ -76,6 +79,8 @@ const ADMISSION_DISPOSITIONS: CallDisposition[] = [
 export const CallModal: React.FC<CallModalProps> = ({
   visible,
   lead,
+  editingCall,
+  callType = "OUTGOING",
   durationSeconds,
   startMs,
   endMs,
@@ -86,9 +91,14 @@ export const CallModal: React.FC<CallModalProps> = ({
 }) => {
   const isJobz = appMode === "jobz";
   const [recordingFound, setRecordingFound] = useState<string | undefined>(recordingPath);
+  const [showMoreDetails, setShowMoreDetails] = useState(false);
 
   const [callerName, setCallerName] = useState<StaffMember>("Muthumeena");
   const [staffList, setStaffList] = useState<string[]>(["Muthumeena"]);
+  const [callCategory, setCallCategory] = useState<"candidate" | "hr">("candidate");
+  const [companyName, setCompanyName] = useState("");
+  const [vacanciesCount, setVacanciesCount] = useState("");
+  const [jobLocation, setJobLocation] = useState("");
   const [candidateName, setCandidateName] = useState("");
   const [phoneNumber, setPhoneNumber] = useState("");
   const [startTimeStr, setStartTimeStr] = useState("");
@@ -116,32 +126,23 @@ export const CallModal: React.FC<CallModalProps> = ({
   const [clockMinute, setClockMinute] = useState("30");
   const [clockAmPm, setClockAmPm] = useState<"AM" | "PM">("AM");
 
-  // Helper to format ISO date string
-  const formatOffsetDate = (days: number) => {
-    const d = new Date();
-    d.setDate(d.getDate() + days);
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, "0");
-    const day = String(d.getDate()).padStart(2, "0");
-    return `${y}-${m}-${day}`;
-  };
+  // Helper to format ISO date string (strictly IST)
+  const formatOffsetDate = (days: number) => getISTDate(Date.now(), days);
 
-  // Generate next 14 calendar days for 1-tap mini calendar
+  // Generate next 14 calendar days for 1-tap mini calendar (strictly IST)
   const next14Days = useMemo(() => {
     const list: { dateStr: string; dayName: string; dayNum: number; monthName: string }[] = [];
     const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
     const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const baseMs = Date.now() + 19800000;
     for (let i = 0; i < 14; i++) {
-      const d = new Date();
-      d.setDate(d.getDate() + i);
-      const y = d.getFullYear();
-      const m = String(d.getMonth() + 1).padStart(2, "0");
-      const day = String(d.getDate()).padStart(2, "0");
+      const istDate = new Date(baseMs + i * 86400000);
+      const dateStr = istDate.toISOString().split("T")[0];
       list.push({
-        dateStr: `${y}-${m}-${day}`,
-        dayName: dayNames[d.getDay()],
-        dayNum: d.getDate(),
-        monthName: monthNames[d.getMonth()],
+        dateStr,
+        dayName: dayNames[istDate.getUTCDay()],
+        dayNum: istDate.getUTCDate(),
+        monthName: monthNames[istDate.getUTCMonth()],
       });
     }
     return list;
@@ -160,13 +161,7 @@ export const CallModal: React.FC<CallModalProps> = ({
   const [degreeQuery, setDegreeQuery] = useState("");
   const [showDegreeSuggestions, setShowDegreeSuggestions] = useState(false);
 
-  const formatTimeSec = (d: Date) =>
-    d.toLocaleTimeString("en-US", {
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-      hour12: true,
-    });
+  const formatTimeSec = (d: Date) => formatISTTimeSec(d);
 
   useEffect(() => {
     StorageService.getStaffMembers().then((list) => {
@@ -193,22 +188,37 @@ export const CallModal: React.FC<CallModalProps> = ({
       setEndTimeStr(formatTimeSec(endD));
       setStartTimeStr(formatTimeSec(startD));
 
-      setCourseInterested(lead.courseInterested || "");
-      setPreferredDomain(lead.preferredDomain || (isJobz ? "IT & Software Development" : ""));
-      setExperienceYears(lead.experienceYears || "Fresher (0 - 6 Months)");
-      setExpectedSalary(lead.expectedSalary || "₹18,000 - ₹25,000 / month");
-      setNoticePeriod((lead as any).noticePeriod || "Immediate (0 days)");
+      const cleanDomain = (val?: string) => {
+        const s = (val || "").trim();
+        if (!s || s === "Office SIM Call" || s === "General Enquiry" || s === "General") return "";
+        return s;
+      };
+
+      const savedDomain = cleanDomain(lead.preferredDomain || lead.courseInterested);
+      setCallCategory("candidate");
+      setCompanyName("");
+      setVacanciesCount("");
+      setJobLocation("");
+      setCustomReason("");
+      setCourseInterested(cleanDomain(lead.courseInterested));
+      setPreferredDomain(savedDomain);
+      setExperienceYears(lead.experienceYears || "");
+      setExpectedSalary(lead.expectedSalary || "");
+      setNoticePeriod((lead as any).noticePeriod || "");
       setQualification(lead.qualification || "");
-      setPassedOutYear(lead.passedOutYear || "2024");
+      setPassedOutYear(lead.passedOutYear || "");
       setCollegeName(lead.collegeName || "");
       setNextFollowUpDate(lead.nextFollowUpDate || "");
-      setNextFollowUpTime(lead.nextFollowUpTime || "10:30 AM");
-      setNotes("");
+      setNextFollowUpTime(lead.nextFollowUpTime || "");
+      setShowMoreDetails(false);
 
-      if (durationSeconds > 0) {
-        setDisposition("Interested");
+      if (editingCall) {
+        setDisposition((editingCall.disposition as CallDisposition) || (durationSeconds === 0 ? "Not Answered" : "Interested"));
+        setNotes(editingCall.notes || editingCall.remarks || "");
+        if (editingCall.callerName) setCallerName(editingCall.callerName);
       } else {
-        setDisposition("Not Answered");
+        setDisposition(durationSeconds === 0 ? "Not Answered" : "Interested");
+        setNotes("");
       }
 
       setDomainQuery("");
@@ -225,7 +235,12 @@ export const CallModal: React.FC<CallModalProps> = ({
     }
   }, [lead, visible, durationSeconds, startMs, endMs, isJobz, recordingPath]);
 
-  const activeDispositions = isJobz ? JOBZ_DISPOSITIONS : ADMISSION_DISPOSITIONS;
+  const HR_DISPOSITIONS = ["Requirement Open", "Follow-up", "Not Hiring"] as const;
+  const activeDispositions = callCategory === "hr"
+    ? (HR_DISPOSITIONS as unknown as CallDisposition[])
+    : isJobz
+      ? JOBZ_DISPOSITIONS
+      : ADMISSION_DISPOSITIONS;
   const isFirstTimeCaller = !lead?.callCount || lead.callCount === 0;
 
   // Filtered Job Roles
@@ -248,7 +263,7 @@ export const CallModal: React.FC<CallModalProps> = ({
   const filteredColleges = useMemo(() => {
     if (!collegeQuery.trim()) return [];
     const q = collegeQuery.toLowerCase();
-    return ALL_INDIA_COLLEGES_LIST.filter((c) => c.toLowerCase().includes(q)).slice(0, 8);
+    return ALL_INDIA_COLLEGES_LIST.filter((c) => c.toLowerCase().includes(q)).slice(0, 50);
   }, [collegeQuery]);
 
   // Filtered Degrees & Courses (World & Indian Education)
@@ -271,12 +286,15 @@ export const CallModal: React.FC<CallModalProps> = ({
     const finalPhone = cleanDigits.length > 10 ? cleanDigits.slice(-10) : cleanDigits;
 
     const record: CallRecord = {
-      id: `CR-${Date.now()}`,
+      id: editingCall?.id || `CR-${Date.now()}`,
       leadId: lead.id,
-      studentName: candidateName.trim() || lead.studentName || "Candidate",
+      studentName:
+        callCategory === "hr"
+          ? companyName.trim() || "Company / HR"
+          : candidateName.trim() || lead.studentName || "Candidate",
       phone: finalPhone,
       callerName,
-      callDate: new Date().toISOString().split("T")[0],
+      callDate: editingCall?.callDate || getISTDate(),
       disposition,
       outcome: durationSec > 0 ? "Attended Call" : "Not Attended Call",
       mindset: disposition,
@@ -291,11 +309,26 @@ export const CallModal: React.FC<CallModalProps> = ({
       collegeName,
       callStartTime: startTimeStr,
       callEndTime: endTimeStr,
-      notes: [customReason.trim() ? `Reason: ${customReason.trim()}` : "", notes.trim()].filter(Boolean).join(" • "),
-      remarks: [customReason.trim() ? `Reason: ${customReason.trim()}` : "", notes.trim()].filter(Boolean).join(" • "),
+      callType: editingCall?.callType || callType,
+      notes: [
+        !editingCall && callType === "MISSED" ? "[MISSED]" : !editingCall && callType === "INCOMING" ? "[INCOMING]" : "",
+        callCategory === "hr" ? "[HR / Company]" : "",
+        callCategory === "hr" && vacanciesCount.trim() ? `Vacancies: ${vacanciesCount.trim()}` : "",
+        callCategory === "hr" && jobLocation.trim() ? `Location: ${jobLocation.trim()}` : "",
+        customReason.trim() ? `Reason: ${customReason.trim()}` : "",
+        notes.trim(),
+      ].filter(Boolean).join(" • "),
+      remarks: [
+        !editingCall && callType === "MISSED" ? "[MISSED]" : !editingCall && callType === "INCOMING" ? "[INCOMING]" : "",
+        callCategory === "hr" ? "[HR / Company]" : "",
+        callCategory === "hr" && vacanciesCount.trim() ? `Vacancies: ${vacanciesCount.trim()}` : "",
+        callCategory === "hr" && jobLocation.trim() ? `Location: ${jobLocation.trim()}` : "",
+        customReason.trim() ? `Reason: ${customReason.trim()}` : "",
+        notes.trim(),
+      ].filter(Boolean).join(" • "),
       nextFollowUpDate: nextFollowUpDate ? nextFollowUpDate : undefined,
       nextFollowUpTime: nextFollowUpTime ? nextFollowUpTime : undefined,
-      timestamp: Date.now(),
+      timestamp: editingCall?.timestamp || Date.now(),
       syncedToCrm: false,
       appMode,
     };
@@ -367,118 +400,140 @@ export const CallModal: React.FC<CallModalProps> = ({
           </View>
 
           <ScrollView style={styles.modalBody} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-            {/* Tamper-Proof Carrier Talk Duration Card with Real-time Live Clock */}
-            <View style={styles.durationCardLocked}>
-              {/* Live Clock Header */}
-              <View style={styles.liveClockHeader}>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
-                  <View style={styles.liveGreenDot} />
-                  <Text style={styles.liveClockLabel}>Real-time Live Clock:</Text>
-                </View>
-                <LiveClock style={styles.liveClockValue} />
-              </View>
+            {/* Compact Call Status Pill (No Live Clock / Locked Banner Clutter) */}
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+                backgroundColor: durationSec > 0 ? "#ECFDF5" : "#FEF2F2",
+                borderWidth: 1,
+                borderColor: durationSec > 0 ? "#A7F3D0" : "#FECACA",
+                borderRadius: 10,
+                paddingHorizontal: 12,
+                paddingVertical: 8,
+                marginBottom: 10,
+              }}
+            >
+              <Text style={{ fontSize: 12, fontWeight: "800", color: durationSec > 0 ? "#065F46" : "#B91C1C" }}>
+                {durationSec > 0
+                  ? `🟢 Spoke ${mins > 0 ? `${mins}m ${secs}s` : `${secs}s`} (${startTimeStr})`
+                  : `⚠️ Missed / Not Answered (0s)`}
+              </Text>
+              <Text style={{ fontSize: 11, fontWeight: "700", color: "#475569" }}>
+                {callerName}
+              </Text>
+            </View>
 
-              {/* Locked Carrier Verification Banner */}
-              <View style={styles.lockedHeaderRow}>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                  <ShieldCheck size={18} color="#15803D" strokeWidth={2.5} />
-                  <Text style={styles.lockedBadgeText}>Carrier Talk Duration</Text>
-                </View>
-                <View style={styles.lockedPill}>
-                  <Lock size={11} color="#15803D" strokeWidth={2.5} />
-                  <Text style={styles.lockedPillText}>SYSTEM VERIFIED (LOCKED)</Text>
-                </View>
-              </View>
-
-              {/* Big Duration Display */}
-              <View style={styles.durationBigDisplay}>
-                <Text style={styles.durationBigValue}>
-                  {mins > 0 ? `${mins}m ${secs.toString().padStart(2, "0")}s` : `${secs}s`}
+            {recordingFound ? (
+              <View style={{
+                flexDirection: "row", alignItems: "center", gap: 6,
+                backgroundColor: "#DCFCE7", borderRadius: 8, padding: 7, marginBottom: 10,
+                borderWidth: 1, borderColor: "#16A34A"
+              }}>
+                <Text style={{ fontSize: 13 }}>🎙️</Text>
+                <Text style={{ fontSize: 11, fontWeight: "700", color: "#15803D", flex: 1 }} numberOfLines={1}>
+                  Recording: {recordingFound.split("/").pop()}
                 </Text>
-                <Text style={styles.durationBigSub}>
-                  {durationSec > 0
-                    ? `✓ Spoken Talk Time: ${durationSec} seconds (Read-only / Tamper-proof)`
-                    : "⚠️ Call not answered / Missed Call (0 seconds)"}
+              </View>
+            ) : null}
+
+            {!isFirstTimeCaller && (Boolean(preferredDomain) || Boolean(experienceYears) || Boolean(expectedSalary) || Boolean(qualification)) && (
+              <View
+                style={{
+                  backgroundColor: "#EFF6FF",
+                  borderWidth: 1,
+                  borderColor: "#BFDBFE",
+                  borderRadius: 8,
+                  paddingHorizontal: 10,
+                  paddingVertical: 6,
+                  marginBottom: 8,
+                }}
+              >
+                <Text style={{ fontSize: 11, fontWeight: "700", color: "#1D4ED8" }}>
+                  ⟲ Saved Details Loaded • Tap any field to edit
                 </Text>
               </View>
+            )}
 
-              {/* Exact Timeline */}
-              <View style={styles.timeRangeRow}>
-                <Text style={styles.timeRangeText}>🟢 Call Start: {startTimeStr}</Text>
-                <Text style={styles.timeRangeText}>🔴 Call End: {endTimeStr}</Text>
-              </View>
+            {/* Candidate vs HR Switch (shown when attended or expanded) */}
+            {(durationSec > 0 || showMoreDetails) && (
+              <View style={{ marginBottom: 10 }}>
+                <View style={{ flexDirection: "row", backgroundColor: "#F1F5F9", borderRadius: 10, padding: 3, gap: 4 }}>
+                  <TouchableOpacity
+                    style={{
+                      flex: 1,
+                      paddingVertical: 7,
+                      borderRadius: 8,
+                      alignItems: "center",
+                      backgroundColor: callCategory === "candidate" ? "#2563EB" : "transparent",
+                    }}
+                    onPress={() => setCallCategory("candidate")}
+                  >
+                    <Text style={{ fontSize: 12, fontWeight: "700", color: callCategory === "candidate" ? "#FFFFFF" : "#475569" }}>
+                      👤 Candidate
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={{
+                      flex: 1,
+                      paddingVertical: 7,
+                      borderRadius: 8,
+                      alignItems: "center",
+                      backgroundColor: callCategory === "hr" ? "#7C3AED" : "transparent",
+                    }}
+                    onPress={() => setCallCategory("hr")}
+                  >
+                    <Text style={{ fontSize: 12, fontWeight: "700", color: callCategory === "hr" ? "#FFFFFF" : "#475569" }}>
+                      🏢 HR / Company
+                    </Text>
+                  </TouchableOpacity>
+                </View>
 
-              {/* Call Recording Badge */}
-              {recordingFound ? (
-                <View style={{
-                  flexDirection: "row", alignItems: "center", gap: 6,
-                  backgroundColor: "#DCFCE7", borderRadius: 8, padding: 8, marginTop: 6,
-                  borderWidth: 1, borderColor: "#16A34A"
-                }}>
-                  <Text style={{ fontSize: 14 }}>🎙️</Text>
-                  <View style={{ flex: 1 }}>
-                    <Text style={{ fontSize: 11, fontWeight: "700", color: "#15803D" }}>
-                      Call Recording Found ✓
-                    </Text>
-                    <Text style={{ fontSize: 10, color: "#166534" }} numberOfLines={1}>
-                      {recordingFound.split("/").pop()}
-                    </Text>
+                {callCategory === "hr" && (
+                  <View style={{ marginTop: 8, backgroundColor: "#F5F3FF", borderRadius: 10, padding: 10, borderWidth: 1, borderColor: "#DDD6FE", gap: 8 }}>
+                    <Text style={{ fontSize: 11, fontWeight: "800", color: "#5B21B6" }}>🏢 COMPANY / HR REQUIREMENT</Text>
+                    <TextInput
+                      style={[styles.input, { marginBottom: 0, backgroundColor: "#FFFFFF" }]}
+                      placeholder="Company Name (e.g. Zoho, TCS, Infosys)..."
+                      value={companyName}
+                      onChangeText={setCompanyName}
+                    />
+                    <View style={{ flexDirection: "row", gap: 8 }}>
+                      <TextInput
+                        style={[styles.input, { flex: 1, marginBottom: 0, backgroundColor: "#FFFFFF" }]}
+                        placeholder="Vacancies"
+                        keyboardType="numeric"
+                        value={vacanciesCount}
+                        onChangeText={setVacanciesCount}
+                      />
+                      <TextInput
+                        style={[styles.input, { flex: 2, marginBottom: 0, backgroundColor: "#FFFFFF" }]}
+                        placeholder="Location"
+                        value={jobLocation}
+                        onChangeText={setJobLocation}
+                      />
+                    </View>
                   </View>
-                </View>
-              ) : (
-                <View style={{
-                  flexDirection: "row", alignItems: "center", gap: 6,
-                  backgroundColor: "#FEF9C3", borderRadius: 8, padding: 8, marginTop: 6,
-                  borderWidth: 1, borderColor: "#CA8A04"
-                }}>
-                  <Text style={{ fontSize: 12 }}>💡</Text>
-                  <Text style={{ fontSize: 10, color: "#92400E", flex: 1 }}>
-                    No recording found. Enable "Auto Record Calls" in your Phone app settings.
-                  </Text>
-                </View>
-              )}
-            </View>
-
-            {/* Calling Staff Member Selection Chips (Click your name to save) */}
-            <View style={styles.staffSelectCard}>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 8 }}>
-                <User size={15} color="#1E40AF" strokeWidth={2.5} />
-                <Text style={styles.staffSectionTitle}>
-                  Staff Member: <Text style={{ color: "#1D4ED8", fontWeight: "800" }}>{callerName}</Text> (Click to change)
-                </Text>
+                )}
               </View>
-              <View style={styles.staffChipsRow}>
-                {staffList.map((staff) => {
-                  const isSelected = callerName === staff;
-                  return (
-                    <TouchableOpacity
-                      key={staff}
-                      onPress={() => setCallerName(staff)}
-                      style={[styles.staffChip, isSelected && styles.staffChipActive]}
-                      activeOpacity={0.7}
-                    >
-                      <Text style={[styles.staffChipText, isSelected && styles.staffChipTextActive]}>
-                        {isSelected ? `✓ ${staff}` : staff}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-            </View>
+            )}
 
             {/* Editable Candidate Name & Phone Number Card */}
             <View style={styles.candidateCard}>
               <View style={{ flexDirection: "row", gap: 10 }}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.fieldLabel}>Candidate Name</Text>
-                  <TextInput
-                    style={styles.inputSm}
-                    value={candidateName}
-                    onChangeText={setCandidateName}
-                    placeholder="Candidate Name"
-                    placeholderTextColor="#94A3B8"
-                  />
-                </View>
+                {callCategory !== "hr" && (
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.fieldLabel}>Candidate Name</Text>
+                    <TextInput
+                      style={styles.inputSm}
+                      value={candidateName}
+                      onChangeText={setCandidateName}
+                      placeholder="Candidate Name"
+                      placeholderTextColor="#94A3B8"
+                    />
+                  </View>
+                )}
                 <View style={{ flex: 1 }}>
                   <Text style={styles.fieldLabel}>Phone Number</Text>
                   <TextInput
@@ -525,57 +580,131 @@ export const CallModal: React.FC<CallModalProps> = ({
               })}
             </View>
 
-            {/* Candidate Specific Reason / Other Feedback Input Box */}
-            <View style={styles.reasonInputCard}>
-              <Text style={styles.reasonInputLabel}>
-                💬 Specific Reason / Candidate Feedback (Optional):
-              </Text>
-              <TextInput
-                style={styles.input}
-                placeholder="Type specific reason if candidate gave other details (e.g. Salary clash, Relocation, Timing issue)..."
-                value={customReason}
-                onChangeText={setCustomReason}
-                placeholderTextColor="#94A3B8"
-              />
-            </View>
+            {/* Compact Toggle for Missed Call or Optional Details */}
+            {durationSec === 0 && (
+              <TouchableOpacity
+                onPress={() => setShowMoreDetails((v) => !v)}
+                style={{
+                  backgroundColor: "#F1F5F9",
+                  borderRadius: 10,
+                  paddingVertical: 8,
+                  paddingHorizontal: 12,
+                  marginVertical: 8,
+                  alignItems: "center",
+                  borderWidth: 1,
+                  borderColor: "#CBD5E1",
+                }}
+              >
+                <Text style={{ fontSize: 12, fontWeight: "700", color: "#334155" }}>
+                  {showMoreDetails ? "▲ Hide Job & Follow-up Details" : "▼ Add Job / Follow-up Details (Optional)"}
+                </Text>
+              </TouchableOpacity>
+            )}
 
-            {/* Job Fields (Jobz Mode) */}
-            {isJobz ? (
+            {/* Candidate Specific Reason / Other Feedback Input Box (Attended or Expanded) */}
+            {(durationSec > 0 || showMoreDetails) && callCategory !== "hr" && (
+              <View style={styles.reasonInputCard}>
+                <Text style={styles.reasonInputLabel}>
+                  💬 Specific Reason / Candidate Feedback (Optional):
+                </Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="Type specific reason if candidate gave other details (e.g. Salary clash, Relocation, Timing issue)..."
+                  value={customReason}
+                  onChangeText={setCustomReason}
+                  placeholderTextColor="#94A3B8"
+                />
+              </View>
+            )}
+
+            {/* Job Fields (Jobz Mode - Attended or Expanded) */}
+            {(durationSec > 0 || showMoreDetails) && (isJobz ? (
               <View style={styles.jobzSection}>
                 <View style={styles.sectionHeaderBox}>
                   <Briefcase size={16} color={THEME.colors.primary} />
                   <Text style={styles.sectionLabel}>Job Role / Domain Needed</Text>
                 </View>
 
-                {/* Autocomplete Search Input */}
+                {/* Selected Multi-Select Job Role Chips */}
+                {Boolean(preferredDomain.trim()) && (
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 8 }}>
+                    {preferredDomain.split(",").map((r) => r.trim()).filter(Boolean).map((role) => (
+                      <TouchableOpacity
+                        key={role}
+                        style={[styles.chipSm, styles.chipActive, { flexDirection: "row", alignItems: "center", gap: 4 }]}
+                        onPress={() => {
+                          const remaining = preferredDomain
+                            .split(",")
+                            .map((r) => r.trim())
+                            .filter((r) => r && r !== role);
+                          setPreferredDomain(remaining.join(", "));
+                        }}
+                      >
+                        <Text style={[styles.chipTextSm, styles.chipTextActive]}>{role} ✕</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                )}
+
+                {/* Autocomplete Search Input (Multi-select + Manual typing) */}
                 <TextInput
                   style={styles.input}
-                  placeholder="Type letter to search jobs (e.g. Python, Full Stack, HR)..."
-                  value={preferredDomain}
+                  placeholder="Type or select multiple roles (e.g. Data Analyst, Full Stack)..."
+                  value={domainQuery}
                   onChangeText={(text) => {
-                    setPreferredDomain(text);
                     setDomainQuery(text);
                     setShowDomainSuggestions(true);
+                    if (!preferredDomain.includes(",")) {
+                      setPreferredDomain(text);
+                    }
                   }}
-                  onFocus={() => setShowDomainSuggestions(true)}
+                  onSubmitEditing={() => {
+                    const typed = domainQuery.trim();
+                    if (typed) {
+                      const existing = preferredDomain.split(",").map((r) => r.trim()).filter(Boolean);
+                      if (!existing.includes(typed)) {
+                        setPreferredDomain([...existing, typed].join(", "));
+                      }
+                      setDomainQuery("");
+                      setShowDomainSuggestions(false);
+                    }
+                  }}
+                  onFocus={() => {
+                    setShowDomainSuggestions(true);
+                    setShowCollegeSuggestions(false);
+                  }}
+                  onBlur={() => {
+                    setTimeout(() => setShowDomainSuggestions(false), 180);
+                  }}
                 />
 
                 {showDomainSuggestions && filteredDomains.length > 0 && (
                   <View style={styles.suggestionsBox}>
                     <Text style={styles.suggestionsHeader}>Select Matched Role ({filteredDomains.length}):</Text>
-                    {filteredDomains.map((domain) => (
-                      <TouchableOpacity
-                        key={domain}
-                        style={styles.suggestionItem}
-                        onPress={() => {
-                          setPreferredDomain(domain);
-                          setShowDomainSuggestions(false);
-                        }}
-                      >
-                        <Briefcase size={13} color="#2563EB" />
-                        <Text style={styles.suggestionText}>{domain}</Text>
-                      </TouchableOpacity>
-                    ))}
+                    <ScrollView
+                      style={{ maxHeight: 190 }}
+                      nestedScrollEnabled={true}
+                      keyboardShouldPersistTaps="handled"
+                    >
+                      {filteredDomains.map((domain) => (
+                        <TouchableOpacity
+                          key={domain}
+                          style={styles.suggestionItem}
+                          onPress={() => {
+                            const existing = preferredDomain.split(",").map((r) => r.trim()).filter(Boolean);
+                            if (existing.includes(domain)) {
+                              setPreferredDomain(existing.filter((r) => r !== domain).join(", "));
+                            } else {
+                              setPreferredDomain([...existing, domain].join(", "));
+                            }
+                            setDomainQuery("");
+                          }}
+                        >
+                          <Briefcase size={13} color="#2563EB" />
+                          <Text style={styles.suggestionText}>{domain}</Text>
+                        </TouchableOpacity>
+                      ))}
+                    </ScrollView>
                   </View>
                 )}
 
@@ -589,7 +718,7 @@ export const CallModal: React.FC<CallModalProps> = ({
                     return (
                       <TouchableOpacity
                         key={exp}
-                        onPress={() => setExperienceYears(exp)}
+                        onPress={() => setExperienceYears(active ? "" : exp)}
                         style={[styles.chipSm, active && styles.chipActive]}
                       >
                         <Text style={[styles.chipTextSm, active && styles.chipTextActive]}>{exp}</Text>
@@ -608,7 +737,7 @@ export const CallModal: React.FC<CallModalProps> = ({
                     return (
                       <TouchableOpacity
                         key={sal}
-                        onPress={() => setExpectedSalary(sal)}
+                        onPress={() => setExpectedSalary(active ? "" : sal)}
                         style={[styles.chipSm, active && styles.chipActive]}
                       >
                         <Text style={[styles.chipTextSm, active && styles.chipTextActive]}>{sal}</Text>
@@ -635,31 +764,66 @@ export const CallModal: React.FC<CallModalProps> = ({
                     setCourseQuery(text);
                     setShowCourseSuggestions(true);
                   }}
-                  onFocus={() => setShowCourseSuggestions(true)}
+                  onFocus={() => {
+                    setShowCourseSuggestions(true);
+                    setShowDomainSuggestions(false);
+                    setShowCollegeSuggestions(false);
+                  }}
+                  onBlur={() => {
+                    setTimeout(() => setShowCourseSuggestions(false), 180);
+                  }}
                 />
 
                 {showCourseSuggestions && filteredCourses.length > 0 && (
                   <View style={styles.suggestionsBox}>
                     <Text style={styles.suggestionsHeader}>Institute Courses ({filteredCourses.length}):</Text>
-                    {filteredCourses.map((c) => (
-                      <TouchableOpacity
-                        key={c.code}
-                        style={styles.suggestionItem}
-                        onPress={() => {
-                          setCourseInterested(c.displayName);
-                          setShowCourseSuggestions(false);
-                        }}
-                      >
-                        <Sparkles size={13} color="#16A34A" />
-                        <Text style={styles.suggestionText}>{c.displayName}</Text>
-                      </TouchableOpacity>
-                    ))}
+                    <ScrollView
+                      style={{ maxHeight: 190 }}
+                      nestedScrollEnabled={true}
+                      keyboardShouldPersistTaps="handled"
+                    >
+                      {filteredCourses.map((c) => (
+                        <TouchableOpacity
+                          key={c.code}
+                          style={styles.suggestionItem}
+                          onPress={() => {
+                            setCourseInterested(c.displayName);
+                            setShowCourseSuggestions(false);
+                          }}
+                        >
+                          <Sparkles size={13} color="#16A34A" />
+                          <Text style={styles.suggestionText}>{c.displayName}</Text>
+                        </TouchableOpacity>
+                      ))}
+                    </ScrollView>
                   </View>
                 )}
               </View>
+            ))}
+
+            {/* Collapsible More Details Toggle for Attended Calls (Education/College) */}
+            {durationSec > 0 && (
+              <TouchableOpacity
+                onPress={() => setShowMoreDetails((v) => !v)}
+                style={{
+                  backgroundColor: "#F8FAFC",
+                  borderRadius: 10,
+                  paddingVertical: 8,
+                  paddingHorizontal: 12,
+                  marginVertical: 6,
+                  alignItems: "center",
+                  borderWidth: 1,
+                  borderColor: "#E2E8F0",
+                }}
+              >
+                <Text style={{ fontSize: 12, fontWeight: "700", color: "#334155" }}>
+                  {showMoreDetails ? "▲ Hide College & Qualification" : "▼ More Details (College & Qualification)"}
+                </Text>
+              </TouchableOpacity>
             )}
 
-            {/* Education & All-India College Search */}
+            {/* Education & All-India College Search (Candidate Mode + Expanded Only) */}
+            {showMoreDetails && callCategory !== "hr" && (
             <View style={styles.eduSection}>
               <View style={styles.sectionHeaderBox}>
                 <GraduationCap size={16} color={THEME.colors.primary} />
@@ -703,50 +867,68 @@ export const CallModal: React.FC<CallModalProps> = ({
                 </View>
               )}
 
-              <View style={styles.row}>
-                <TextInput
-                  style={[styles.input, { flex: 1, marginRight: 8 }]}
-                  placeholder="Passed Out Year (e.g. 2024)"
-                  value={passedOutYear}
-                  onChangeText={setPassedOutYear}
-                  keyboardType="numeric"
-                />
-              </View>
+              {callCategory !== "hr" && (
+                <>
+                  <View style={styles.row}>
+                    <TextInput
+                      style={[styles.input, { flex: 1, marginRight: 8 }]}
+                      placeholder="Passed Out Year (e.g. 2024)"
+                      value={passedOutYear}
+                      onChangeText={setPassedOutYear}
+                      keyboardType="numeric"
+                    />
+                  </View>
 
-              {/* All India College Autocomplete */}
-              <TextInput
-                style={styles.input}
-                placeholder="Type to search College Name across India..."
+                  {/* All India College Autocomplete */}
+                  <TextInput
+                    style={styles.input}
+                    placeholder="Type to search College Name across India..."
                 value={collegeName}
                 onChangeText={(text) => {
                   setCollegeName(text);
                   setCollegeQuery(text);
                   setShowCollegeSuggestions(true);
                 }}
-                onFocus={() => setShowCollegeSuggestions(true)}
+                onFocus={() => {
+                  setShowCollegeSuggestions(true);
+                  setShowDomainSuggestions(false);
+                }}
+                onBlur={() => {
+                  setTimeout(() => setShowCollegeSuggestions(false), 180);
+                }}
               />
 
               {showCollegeSuggestions && filteredColleges.length > 0 && (
                 <View style={styles.suggestionsBox}>
                   <Text style={styles.suggestionsHeader}>Colleges & Universities ({filteredColleges.length}):</Text>
-                  {filteredColleges.map((col) => (
-                    <TouchableOpacity
-                      key={col}
-                      style={styles.suggestionItem}
-                      onPress={() => {
-                        setCollegeName(col);
-                        setShowCollegeSuggestions(false);
-                      }}
-                    >
-                      <Building2 size={13} color="#4F46E5" />
-                      <Text style={styles.suggestionText}>{col}</Text>
-                    </TouchableOpacity>
-                  ))}
+                  <ScrollView
+                    style={{ maxHeight: 190 }}
+                    nestedScrollEnabled={true}
+                    keyboardShouldPersistTaps="handled"
+                  >
+                    {filteredColleges.map((col) => (
+                      <TouchableOpacity
+                        key={col}
+                        style={styles.suggestionItem}
+                        onPress={() => {
+                          setCollegeName(col);
+                          setShowCollegeSuggestions(false);
+                        }}
+                      >
+                        <Building2 size={13} color="#4F46E5" />
+                        <Text style={styles.suggestionText}>{col}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </ScrollView>
                 </View>
               )}
+                </>
+              )}
             </View>
+            )}
 
-            {/* Next Callback Date / Follow-up (Interactive Mini Calendar & Mini Clock) */}
+            {/* Next Callback Date / Follow-up (Attended or Expanded) */}
+            {(durationSec > 0 || showMoreDetails) && (
             <View style={styles.scheduleBox}>
                 <View style={styles.scheduleHeaderRow}>
                   <Text style={styles.sectionLabel}>📅 SCHEDULE NEXT FOLLOW-UP</Text>
@@ -1014,6 +1196,7 @@ export const CallModal: React.FC<CallModalProps> = ({
                   />
                 </View>
               </View>
+            )}
 
             {/* Telecaller Notes / Feedback */}
             <Text style={styles.sectionLabel}>Discussion Remarks / Feedback</Text>
@@ -1043,7 +1226,9 @@ export const CallModal: React.FC<CallModalProps> = ({
                 <ActivityIndicator color="#FFFFFF" size="small" />
               ) : (
                 <Text style={styles.saveButtonText}>
-                  Save Call to {candidateName.trim() || lead.studentName || "Candidate"}&apos;s Profile →
+                  {callCategory === "hr"
+                    ? `Save HR / Company Call (${companyName.trim() || candidateName.trim() || "Company"}) →`
+                    : `Save Call to ${candidateName.trim() || lead.studentName || "Candidate"}'s Profile →`}
                 </Text>
               )}
             </TouchableOpacity>

@@ -100,6 +100,7 @@ export interface CallRecord {
   nextFollowUpTime?: string;
   timestamp: number;
   syncedToCrm: boolean;
+  callType?: "INCOMING" | "OUTGOING" | "MISSED";
 }
 
 export interface TelecallerStats {

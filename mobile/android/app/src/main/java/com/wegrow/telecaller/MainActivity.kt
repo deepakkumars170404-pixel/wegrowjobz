@@ -1,5 +1,7 @@
 package com.wegrow.telecaller
 
+import android.app.NotificationManager
+import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -38,6 +40,15 @@ class MainActivity : ReactActivity() {
   override fun onNewIntent(intent: Intent?) {
     super.onNewIntent(intent)
     setIntent(intent)
+  }
+
+  override fun onResume() {
+    super.onResume()
+    try {
+      val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+      nm?.cancel(9005)
+      WegrowPhoneStateReceiver.dismissActiveOverlay(this)
+    } catch (_: Exception) {}
   }
 
   /**

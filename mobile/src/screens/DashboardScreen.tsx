@@ -35,8 +35,14 @@ import { ApiService } from "../services/api";
 import { TelephonyService } from "../services/telephony";
 import { StorageService } from "../services/storage";
 import { ExportService } from "../services/exportService";
+import { getISTDate, formatISTTimeSec } from "../utils/ist";
 
-export const DashboardScreen: React.FC = () => {
+interface DashboardScreenProps {
+  onAddManualCall?: () => void;
+  onEditCall?: (call: CallRecord) => void;
+}
+
+export const DashboardScreen: React.FC<DashboardScreenProps> = ({ onAddManualCall, onEditCall }) => {
   const [allCalls, setAllCalls] = useState<CallRecord[]>([]);
   const [refreshing, setRefreshing] = useState(false);
   const [syncing, setSyncing] = useState(false);
@@ -44,7 +50,9 @@ export const DashboardScreen: React.FC = () => {
   // Filters matching Web Telecaller Audit Desk
   const [staffFilter, setStaffFilter] = useState<string>("All");
   const [statusFilter, setStatusFilter] = useState<"All" | "Attended" | "Not Attended">("All");
+  const [directionFilter, setDirectionFilter] = useState<"All" | "Incoming" | "Outgoing" | "Missed">("All");
   const [searchQuery, setSearchQuery] = useState<string>("");
+  const [showHistoryFilters, setShowHistoryFilters] = useState(false);
   const [staffList, setStaffList] = useState<string[]>(["Muthumeena"]);
 
   const parseCallDurationSec = (c: {
@@ -81,6 +89,35 @@ export const DashboardScreen: React.FC = () => {
     return false;
   }, []);
 
+  const getCallDirection = useCallback(
+    (c: CallRecord): "Incoming" | "Outgoing" | "Missed" => {
+      const rem = String(c.remarks || c.notes || "").toUpperCase();
+      const name = String(c.studentName || "").toUpperCase();
+      const src = String(c.courseInterested || "").toUpperCase();
+      const attended = isCallAttended(c);
+      const isIncomingMarker =
+        c.callType === "INCOMING" ||
+        rem.includes("(INCOMING)") ||
+        rem.includes("[INCOMING]") ||
+        rem.includes("INCOMING") ||
+        name.startsWith("INCOMING:") ||
+        src.includes("INCOMING");
+
+      if (
+        c.callType === "MISSED" ||
+        rem.includes("(MISSED)") ||
+        rem.includes("(REJECTED)") ||
+        rem.includes("[MISSED]") ||
+        (isIncomingMarker && !attended)
+      ) {
+        return "Missed";
+      }
+      if (isIncomingMarker) return "Incoming";
+      return "Outgoing";
+    },
+    [isCallAttended]
+  );
+
   const formatSpokenMinutes = (totalSec: number) => {
     if (totalSec <= 0) return "0s";
     const mins = Math.floor(totalSec / 60);
@@ -102,7 +139,7 @@ export const DashboardScreen: React.FC = () => {
       return `At ${call.callTime}`;
     }
     if (call.timestamp) {
-      return new Date(call.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      return formatISTTimeSec(call.timestamp);
     }
     return "";
   };
@@ -132,7 +169,7 @@ export const DashboardScreen: React.FC = () => {
       const settings = await StorageService.getSettings();
       const staff = settings.callerName || "Muthumeena";
       const att = await StorageService.getTodayAttendance(staff);
-      const todayStr = att?.date || new Date().toISOString().split("T")[0];
+      const todayStr = att?.date || getISTDate();
 
       const excelData = ExportService.generateDailyCallReportExcel(att, filteredCalls, staff);
       const fileName = `WeGrow_Daily_Call_Report_${staff}_${todayStr}.xls`;
@@ -206,10 +243,11 @@ export const DashboardScreen: React.FC = () => {
         }
       }
 
-      // 2. Call Status Filter
+      // 2. Call Status & Direction Filters
       const attended = isCallAttended(c);
       if (statusFilter === "Attended" && !attended) return false;
       if (statusFilter === "Not Attended" && attended) return false;
+      if (directionFilter !== "All" && getCallDirection(c) !== directionFilter) return false;
 
       // 3. Search Query
       if (searchQuery.trim()) {
@@ -238,7 +276,7 @@ export const DashboardScreen: React.FC = () => {
 
       return true;
     });
-  }, [allCalls, staffFilter, statusFilter, searchQuery, isCallAttended]);
+  }, [allCalls, staffFilter, statusFilter, directionFilter, searchQuery, isCallAttended, getCallDirection]);
 
   const renderCallCard = ({ item }: { item: CallRecord }) => {
     const attended = isCallAttended(item);
@@ -249,7 +287,7 @@ export const DashboardScreen: React.FC = () => {
     const courseDisplay = item.courseInterested || item.studentCourse || "";
     const mindset = item.mindset || item.disposition || (attended ? "Attended" : "Not Answered");
     const remarks = item.remarks || item.notes || "";
-    const dateDisplay = item.callDate || (item.timestamp ? new Date(item.timestamp).toISOString().split("T")[0] : "");
+    const dateDisplay = item.callDate || (item.timestamp ? getISTDate(item.timestamp) : "");
 
     return (
       <View style={styles.card}>
@@ -262,7 +300,7 @@ export const DashboardScreen: React.FC = () => {
             <View style={{ flex: 1 }}>
               <View style={styles.nameRow}>
                 <Text style={styles.studentName} numberOfLines={1}>
-                  {item.studentName || "Student Inquiry"}
+                  {item.studentName || "Candidate"}
                 </Text>
                 <View style={styles.phonePill}>
                   <Text style={styles.phoneText}>{phoneDisplay}</Text>
@@ -270,7 +308,7 @@ export const DashboardScreen: React.FC = () => {
               </View>
               {courseDisplay ? (
                 <Text style={styles.courseText} numberOfLines={1}>
-                  Course: <Text style={styles.courseHighlight}>{courseDisplay}</Text>
+                  Role: <Text style={styles.courseHighlight}>{courseDisplay}</Text>
                 </Text>
               ) : null}
             </View>
@@ -314,8 +352,37 @@ export const DashboardScreen: React.FC = () => {
           </View>
         )}
 
-        {/* Audit Meta Badges (Staff, Status, Time Range, Mindset) */}
+        {/* Audit Meta Badges (Direction, Staff, Status, Time Range, Mindset) */}
         <View style={styles.badgesWrap}>
+          {/* Incoming / Outgoing / Missed Call Badge */}
+          {(() => {
+            const dir = getCallDirection(item);
+            return (
+              <View
+                style={[
+                  styles.statusBadge,
+                  dir === "Missed"
+                    ? { backgroundColor: "#FFE4E6", borderColor: "#FECDD3", borderWidth: 1 }
+                    : dir === "Incoming"
+                    ? { backgroundColor: "#EEF2FF", borderColor: "#C7D2FE", borderWidth: 1 }
+                    : { backgroundColor: "#E0F2FE", borderColor: "#BAE6FD", borderWidth: 1 },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.statusText,
+                    {
+                      color:
+                        dir === "Missed" ? "#BE123C" : dir === "Incoming" ? "#3730A3" : "#0369A1",
+                    },
+                  ]}
+                >
+                  {dir === "Missed" ? "📵 Missed Call" : dir === "Incoming" ? "📲 Incoming" : "📞 Outgoing"}
+                </Text>
+              </View>
+            );
+          })()}
+
           {/* Caller Staff Badge */}
           <View style={styles.staffBadge}>
             <User size={11} color="#4338CA" strokeWidth={2.2} />
@@ -377,6 +444,16 @@ export const DashboardScreen: React.FC = () => {
             <MessageCircle size={13} color="#FFFFFF" strokeWidth={2.5} />
             <Text style={styles.actionWaText}>WhatsApp</Text>
           </TouchableOpacity>
+
+          {onEditCall && (
+            <TouchableOpacity
+              style={[styles.actionCallBtn, { backgroundColor: "#EFF6FF", borderWidth: 1, borderColor: "#93C5FD" }]}
+              onPress={() => onEditCall(item)}
+              activeOpacity={0.8}
+            >
+              <Text style={[styles.actionCallText, { color: "#1D4ED8" }]}>✏️ Edit</Text>
+            </TouchableOpacity>
+          )}
         </View>
       </View>
     );
@@ -390,47 +467,58 @@ export const DashboardScreen: React.FC = () => {
 
   return (
     <View style={styles.container}>
-      {/* 1. Header Bar with Cloud Sync */}
-      <View style={styles.header}>
-        <View style={styles.headerTop}>
+      {/* 1. Ultra-Compact Header Bar (~10% screen) */}
+      <View style={[styles.header, { paddingVertical: 6, paddingHorizontal: 10 }]}>
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
           <View style={styles.headerTitleRow}>
-            <PhoneCall size={18} color="#1E40AF" strokeWidth={2.5} />
-            <Text style={styles.headerTitle}>Telecaller Audit Feed</Text>
+            <PhoneCall size={14} color="#1E40AF" strokeWidth={2.5} />
+            <Text style={[styles.headerTitle, { fontSize: 13 }]}>Call History</Text>
             <View style={styles.livePill}>
               <View style={styles.liveDot} />
               <Text style={styles.liveText}>Live</Text>
             </View>
           </View>
-          <Text style={styles.headerSubtitle}>
-            Real-time feed of telecaller calls synced from CRM
-          </Text>
-        </View>
 
-        <View style={styles.headerActionsRow}>
-          <TouchableOpacity
-            style={[styles.syncBtn, styles.exportBtn]}
-            onPress={handleExportTodayReport}
-            activeOpacity={0.7}
-          >
-            <FileSpreadsheet size={13} color="#059669" strokeWidth={2.4} style={{ marginRight: 5 }} />
-            <Text style={[styles.syncBtnText, { color: "#059669", fontWeight: "700" }]}>Export CSV Report</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.syncBtn}
-            onPress={handleSyncCloud}
-            disabled={syncing}
-            activeOpacity={0.7}
-          >
-            {syncing ? (
-              <ActivityIndicator size="small" color="#1D4ED8" />
-            ) : (
-              <>
-                <RefreshCw size={13} color="#1D4ED8" strokeWidth={2.4} style={{ marginRight: 5 }} />
-                <Text style={[styles.syncBtnText, { fontWeight: "700" }]}>Sync Cloud</Text>
-              </>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+            {onAddManualCall && (
+              <TouchableOpacity
+                style={[styles.syncBtn, { backgroundColor: "#2563EB", borderColor: "#1D4ED8", paddingVertical: 4, paddingHorizontal: 8 }]}
+                onPress={onAddManualCall}
+                activeOpacity={0.7}
+              >
+                <Text style={[styles.syncBtnText, { color: "#FFFFFF", fontWeight: "700", fontSize: 11 }]}>+ Add</Text>
+              </TouchableOpacity>
             )}
-          </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.syncBtn, showHistoryFilters && { backgroundColor: "#DBEAFE", borderColor: "#93C5FD" }, { paddingVertical: 4, paddingHorizontal: 8 }]}
+              onPress={() => setShowHistoryFilters((v) => !v)}
+              activeOpacity={0.7}
+            >
+              <Text style={[styles.syncBtnText, { fontWeight: "700", fontSize: 11 }]}>{showHistoryFilters ? "Hide ▴" : "Filters ▾"}</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.syncBtn, styles.exportBtn, { paddingVertical: 4, paddingHorizontal: 7 }]}
+              onPress={handleExportTodayReport}
+              activeOpacity={0.7}
+            >
+              <FileSpreadsheet size={12} color="#059669" strokeWidth={2.4} />
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.syncBtn, { paddingVertical: 4, paddingHorizontal: 7 }]}
+              onPress={handleSyncCloud}
+              disabled={syncing}
+              activeOpacity={0.7}
+            >
+              {syncing ? (
+                <ActivityIndicator size="small" color="#1D4ED8" />
+              ) : (
+                <RefreshCw size={12} color="#1D4ED8" strokeWidth={2.4} />
+              )}
+            </TouchableOpacity>
+          </View>
         </View>
       </View>
 
@@ -453,58 +541,67 @@ export const DashboardScreen: React.FC = () => {
           />
         }
         ListHeaderComponent={
-          <View style={styles.topSection}>
-            {/* 2. Top 5 Executive KPI Cards (Web Telecaller Audit Desk Match) */}
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.kpiScroll}
-            >
-              {/* KPI 1: Total Calls */}
-              <View style={[styles.kpiCard, styles.kpiCardNavy]}>
-                <Text style={styles.kpiLabel}>TOTAL CALLS</Text>
-                <Text style={styles.kpiValueNavy}>{totalAcademyCalls}</Text>
-                <Text style={styles.kpiSub}>All Telecallers</Text>
-              </View>
+          <View style={[styles.topSection, { paddingTop: 4, paddingBottom: 4 }]}>
+            {/* Compact 1-Line Summary Strip (Calls | Talk Time | Picked | Missed) */}
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: "#FFFFFF", borderRadius: 10, paddingVertical: 6, paddingHorizontal: 10, borderWidth: 1, borderColor: "#E2E8F0", marginBottom: 4 }}>
+              <Text style={{ fontSize: 11, fontWeight: "800", color: "#1E3A8A" }}>
+                📞 {totalAcademyCalls} Calls
+              </Text>
+              <Text style={{ fontSize: 11, fontWeight: "800", color: "#059669" }}>
+                ⏱ {formatSpokenMinutes(totalAcademySeconds)}
+              </Text>
+              <Text style={{ fontSize: 11, fontWeight: "700", color: "#047857" }}>
+                🟢 {attendedCallsCount}
+              </Text>
+              <Text style={{ fontSize: 11, fontWeight: "700", color: "#DC2626" }}>
+                🔴 {notAttendedCallsCount}
+              </Text>
+            </View>
 
-              {/* KPI 2: Total Spoken Minutes */}
-              <View style={[styles.kpiCard, styles.kpiCardEmerald]}>
-                <View style={styles.kpiHeaderRow}>
-                  <Text style={[styles.kpiLabel, { color: "#065F46" }]}>TOTAL TALK TIME</Text>
-                  <View style={styles.pulseDot} />
-                </View>
-                <Text style={styles.kpiValueEmerald}>{formatSpokenMinutes(totalAcademySeconds)}</Text>
-                <View style={styles.liveTalkBadge}>
-                  <Text style={styles.liveTalkText}>Live SIM Voice</Text>
-                </View>
-              </View>
+            {/* Always-Visible 1-Tap Direction Tabs: All | Incoming | Outgoing | Missed Call */}
+            <View style={{ flexDirection: "row", gap: 5, marginBottom: 4 }}>
+              {(
+                [
+                  { key: "All", label: `All (${totalAcademyCalls})`, activeBg: "#1E293B", activeBorder: "#0F172A", activeText: "#FFFFFF" },
+                  { key: "Incoming", label: `📲 In (${allCalls.filter((c) => getCallDirection(c) === "Incoming").length})`, activeBg: "#4F46E5", activeBorder: "#4338CA", activeText: "#FFFFFF" },
+                  { key: "Outgoing", label: `📞 Out (${allCalls.filter((c) => getCallDirection(c) === "Outgoing").length})`, activeBg: "#0284C7", activeBorder: "#0369A1", activeText: "#FFFFFF" },
+                  { key: "Missed", label: `📵 Missed (${allCalls.filter((c) => getCallDirection(c) === "Missed").length})`, activeBg: "#E11D48", activeBorder: "#BE123C", activeText: "#FFFFFF" },
+                ] as const
+              ).map((tab) => {
+                const isSel = directionFilter === tab.key;
+                return (
+                  <TouchableOpacity
+                    key={tab.key}
+                    onPress={() => setDirectionFilter(tab.key)}
+                    activeOpacity={0.75}
+                    style={{
+                      flex: 1,
+                      paddingVertical: 6,
+                      paddingHorizontal: 4,
+                      borderRadius: 8,
+                      borderWidth: 1,
+                      borderColor: isSel ? tab.activeBorder : "#E2E8F0",
+                      backgroundColor: isSel ? tab.activeBg : "#FFFFFF",
+                      alignItems: "center",
+                    }}
+                  >
+                    <Text
+                      numberOfLines={1}
+                      style={{
+                        fontSize: 10.5,
+                        fontWeight: "800",
+                        color: isSel ? tab.activeText : "#475569",
+                      }}
+                    >
+                      {tab.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
 
-              {/* KPI 3: Attended Calls */}
-              <View style={[styles.kpiCard, styles.kpiCardEmeraldLight]}>
-                <Text style={[styles.kpiLabel, { color: "#065F46" }]}>ATTENDED (SPOKEN)</Text>
-                <Text style={styles.kpiValueEmerald}>{attendedCallsCount}</Text>
-                <View style={styles.pctBadgeEmerald}>
-                  <Text style={styles.pctTextEmerald}>{pickedPercentage}% Picked</Text>
-                </View>
-              </View>
-
-              {/* KPI 4: Not Attended / Rejected */}
-              <View style={[styles.kpiCard, styles.kpiCardRose]}>
-                <Text style={[styles.kpiLabel, { color: "#991B1B" }]}>MISSED / CUT</Text>
-                <Text style={styles.kpiValueRose}>{notAttendedCallsCount}</Text>
-                <View style={styles.pctBadgeRose}>
-                  <Text style={styles.pctTextRose}>{missedPercentage}% Missed</Text>
-                </View>
-              </View>
-
-              {/* KPI 5: Active Telecaller Staff */}
-              <View style={[styles.kpiCard, styles.kpiCardPurple]}>
-                <Text style={[styles.kpiLabel, { color: "#3730A3" }]}>TELECALLER TEAM</Text>
-                <Text style={styles.kpiValuePurple}>{staffList.length} Active</Text>
-                <Text style={styles.kpiSubPurple}>Online & Synced</Text>
-              </View>
-            </ScrollView>
-
+            {showHistoryFilters && (
+              <>
             {/* 3. Staff Filter Horizontal Selector */}
             <View style={styles.filterSection}>
               <View style={styles.filterTitleRow}>
@@ -618,6 +715,8 @@ export const DashboardScreen: React.FC = () => {
                 </View>
               )}
             </View>
+              </>
+            )}
           </View>
         }
         ListEmptyComponent={

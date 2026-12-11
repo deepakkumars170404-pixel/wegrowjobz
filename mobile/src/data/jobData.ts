@@ -56,11 +56,12 @@ export const ALL_JOB_ROLES: string[] = [
 export const JOB_DOMAINS = ALL_JOB_ROLES;
 
 export const EXPERIENCE_LEVELS = [
-  "Fresher (0 - 6 Months)",
-  "1 Year Experience",
-  "2 - 3 Years Experience",
-  "3 - 5 Years Experience",
-  "5+ Years Experience",
+  "Fresher",
+  "1 Year",
+  "2 Years",
+  "3 Years",
+  "4 Years",
+  "5+ Years",
 ] as const;
 
 export const SALARY_RANGES = [
@@ -69,6 +70,9 @@ export const SALARY_RANGES = [
   "₹25,000 - ₹35,000 / month",
   "₹35,000 - ₹50,000 / month",
   "₹50,000+ / month",
+  "Based on Performance",
+  "As per Company Norms",
+  "Negotiable",
 ] as const;
 
 export const NOTICE_PERIODS = [

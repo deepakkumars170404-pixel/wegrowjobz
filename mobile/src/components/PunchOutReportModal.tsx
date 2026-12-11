@@ -21,6 +21,7 @@ import {
 import { AttendanceRecord, CallRecord, StaffMember } from "../types";
 import { ExportService } from "../services/exportService";
 import { TelephonyService } from "../services/telephony";
+import { getISTDate } from "../utils/ist";
 
 interface PunchOutReportModalProps {
   visible: boolean;
@@ -51,7 +52,7 @@ export const PunchOutReportModal: React.FC<PunchOutReportModalProps> = ({
   };
 
   const handleShareReport = async () => {
-    const todayStr = attendance.date || new Date().toISOString().split("T")[0];
+    const todayStr = attendance.date || getISTDate();
     const excelData = ExportService.generateDailyCallReportExcel(
       attendance,
       todayCalls,

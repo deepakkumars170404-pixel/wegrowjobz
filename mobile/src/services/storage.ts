@@ -1,5 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { AppSettings, CallRecord, Lead, AttendanceRecord, AppMode } from "../types";
+import { getISTDate, formatISTTimeSec } from "../utils/ist";
 
 const KEYS = {
   SETTINGS: "@wegrow_settings",
@@ -145,7 +146,7 @@ export const StorageService = {
           studentName: latestCall.studentName || "Previous Caller",
           phone: latestCall.phone,
           email: "",
-          courseInterested: latestCall.preferredDomain || latestCall.courseInterested || "Inquiry",
+          courseInterested: latestCall.preferredDomain || (latestCall.courseInterested && latestCall.courseInterested !== "Office SIM Call" ? latestCall.courseInterested : ""),
           preferredDomain: latestCall.preferredDomain || "",
           experienceYears: latestCall.experienceYears || "",
           expectedSalary: latestCall.expectedSalary || "",
@@ -246,7 +247,7 @@ export const StorageService = {
   // Attendance Management
   async getTodayAttendance(callerName: string): Promise<AttendanceRecord | null> {
     try {
-      const today = new Date().toISOString().split("T")[0];
+      const today = getISTDate();
       const data = await AsyncStorage.getItem(`${KEYS.ATTENDANCE}_${today}_${callerName}`);
       if (data) return JSON.parse(data);
     } catch {}
@@ -254,17 +255,23 @@ export const StorageService = {
   },
 
   async punchInAttendance(callerName: string): Promise<AttendanceRecord> {
-    const today = new Date().toISOString().split("T")[0];
+    const today = getISTDate();
+    const existing = await StorageService.getTodayAttendance(callerName);
+    if (existing && existing.status === "Punched In" && !existing.logoutTime) {
+      // Keep original Punch In time if already actively punched in
+      return existing;
+    }
+
     const now = new Date();
-    const nowTime = now.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: true });
+    const nowTime = formatISTTimeSec(now);
     const record: AttendanceRecord = {
-      id: `att-${today}-${callerName}`,
+      id: `att-${today}-${callerName}-${now.getTime()}`,
       callerName,
       date: today,
       loginTime: nowTime,
       punchInTimestamp: now.getTime(),
-      totalCallsToday: 0,
-      spokenSeconds: 0,
+      totalCallsToday: existing?.totalCallsToday || 0,
+      spokenSeconds: existing?.spokenSeconds || 0,
       status: "Punched In",
     };
     await AsyncStorage.setItem(`${KEYS.ATTENDANCE}_${today}_${callerName}`, JSON.stringify(record));
@@ -273,7 +280,7 @@ export const StorageService = {
 
   async saveTodayAttendance(att: AttendanceRecord): Promise<void> {
     try {
-      const today = att.date || new Date().toISOString().split("T")[0];
+      const today = att.date || getISTDate();
       await AsyncStorage.setItem(`${KEYS.ATTENDANCE}_${today}_${att.callerName}`, JSON.stringify(att));
     } catch {}
   },
@@ -284,7 +291,7 @@ export const StorageService = {
     spokenSeconds: number
   ): Promise<AttendanceRecord | null> {
     try {
-      const today = new Date().toISOString().split("T")[0];
+      const today = getISTDate();
       const existing = await StorageService.getTodayAttendance(callerName);
       if (existing) {
         existing.totalCallsToday = totalCalls;
@@ -298,7 +305,7 @@ export const StorageService = {
 
   async updateAttendanceSpokenSeconds(callerName: string, additionalSeconds: number): Promise<AttendanceRecord | null> {
     try {
-      const today = new Date().toISOString().split("T")[0];
+      const today = getISTDate();
       const existing = await StorageService.getTodayAttendance(callerName);
       if (existing) {
         existing.spokenSeconds = (existing.spokenSeconds || 0) + Math.max(0, additionalSeconds);
@@ -313,7 +320,7 @@ export const StorageService = {
 
   async incrementAttendanceCallsCount(callerName: string): Promise<AttendanceRecord | null> {
     try {
-      const today = new Date().toISOString().split("T")[0];
+      const today = getISTDate();
       const existing = await StorageService.getTodayAttendance(callerName);
       if (existing) {
         existing.totalCallsToday = (existing.totalCallsToday || 0) + 1;
@@ -331,9 +338,9 @@ export const StorageService = {
     totalCalls: number,
     spokenSeconds: number
   ): Promise<AttendanceRecord | null> {
-    const today = new Date().toISOString().split("T")[0];
+    const today = getISTDate();
     const now = new Date();
-    const nowTime = now.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: true });
+    const nowTime = formatISTTimeSec(now);
     const existing = await StorageService.getTodayAttendance(callerName);
 
     const punchInMs = existing?.punchInTimestamp || (now.getTime() - 28800000); // fallback ~8 hrs

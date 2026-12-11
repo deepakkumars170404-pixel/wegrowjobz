@@ -360,12 +360,6 @@ export default function LeadDetailPage() {
                       Classroom Lab Training • 100% Practical Capstone Projects • Placement Support
                     </p>
                   </div>
-                  <Link
-                    href="/courses"
-                    className="px-3 py-1.5 bg-[#142B52] text-white rounded-lg text-xs font-semibold hover:bg-[#1E3B6E] whitespace-nowrap self-start sm:self-auto"
-                  >
-                    View Course Syllabus
-                  </Link>
                 </div>
               </div>
 

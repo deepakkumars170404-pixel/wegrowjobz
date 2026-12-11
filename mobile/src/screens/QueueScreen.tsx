@@ -16,6 +16,7 @@ import { Lead, WEGROW_STAFF_MEMBERS, AppMode } from "../types";
 import { ApiService } from "../services/api";
 import { StorageService } from "../services/storage";
 import { TelephonyService } from "../services/telephony";
+import { getISTDate } from "../utils/ist";
 import {
   Phone,
   MessageCircle,
@@ -44,6 +45,8 @@ export const QueueScreen: React.FC<QueueScreenProps> = ({ onOpenCallModal, appMo
   const [refreshing, setRefreshing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [priorityFilter, setPriorityFilter] = useState<"All" | "Hot" | "Warm" | "Follow-up">("All");
+  const [dayFilter, setDayFilter] = useState<"All" | "Yesterday" | "Today">("All");
+  const [showFilters, setShowFilters] = useState(false);
   const [selectedStaff, setSelectedStaff] = useState<string>("All");
   const [sortBy, setSortBy] = useState<"upcoming" | "newest" | "oldest">("upcoming");
   const [staffList, setStaffList] = useState<string[]>(["Muthumeena"]);
@@ -147,6 +150,24 @@ export const QueueScreen: React.FC<QueueScreenProps> = ({ onOpenCallModal, appMo
         return false;
       }
 
+      // 4. Day Filter (Yesterday Pending vs Today)
+      if (dayFilter !== "All") {
+        const todayStr = getISTDate();
+        const rawTarget = (l.nextFollowUpDate && l.nextFollowUpDate !== "-" ? l.nextFollowUpDate : l.enquiryDate) || "";
+        let dateOnly = String(rawTarget).slice(0, 10);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(dateOnly) && rawTarget) {
+          const parsed = new Date(rawTarget);
+          if (!isNaN(parsed.getTime())) {
+            dateOnly = getISTDate(parsed);
+          }
+        }
+        if (dayFilter === "Today" && dateOnly !== todayStr) return false;
+        if (dayFilter === "Yesterday") {
+          const isCompleted = l.stage === "Placed" || l.stage === "Closed" || l.status === "Not Interested";
+          if (isCompleted || !dateOnly || dateOnly >= todayStr) return false;
+        }
+      }
+
       return true;
     });
 
@@ -181,6 +202,26 @@ export const QueueScreen: React.FC<QueueScreenProps> = ({ onOpenCallModal, appMo
     // Sort: upcoming (nearest follow-up due), newest (recent activity/calls), oldest
     return deduped.sort((a, b) => {
       if (sortBy === "upcoming") {
+        // Always move leads already called today to the bottom first
+        const todayStr = getISTDate();
+        const isCalledToday = (lead: Lead) => {
+          if (!lead.lastCallDate || lead.lastCallDate === "-") return false;
+          const s = String(lead.lastCallDate);
+          if (s.slice(0, 10) === todayStr) return true;
+          const p = new Date(s);
+          return !isNaN(p.getTime()) && getISTDate(p) === todayStr;
+        };
+        const aCalledToday = isCalledToday(a);
+        const bCalledToday = isCalledToday(b);
+        if (!aCalledToday && bCalledToday) return -1;
+        if (aCalledToday && !bCalledToday) return 1;
+
+        // Prioritize uncalled leads (0 calls) above previously called leads
+        const aUncalled = !a.callCount || a.callCount === 0;
+        const bUncalled = !b.callCount || b.callCount === 0;
+        if (aUncalled && !bUncalled) return -1;
+        if (!aUncalled && bUncalled) return 1;
+
         const aHas = Boolean(
           a.nextFollowUpDate &&
           a.nextFollowUpDate !== "-" &&
@@ -247,7 +288,7 @@ export const QueueScreen: React.FC<QueueScreenProps> = ({ onOpenCallModal, appMo
                 </View>
               </View>
               <Text style={styles.courseText} numberOfLines={1}>
-                Course: <Text style={styles.courseHighlight}>{item.courseInterested || "General Inquiry"}</Text>
+                Role: <Text style={styles.courseHighlight}>{item.preferredDomain || item.courseInterested || "General"}</Text>
               </Text>
             </View>
           </View>
@@ -338,7 +379,7 @@ export const QueueScreen: React.FC<QueueScreenProps> = ({ onOpenCallModal, appMo
         {/* Counselor & Follow-up Info */}
         <View style={styles.metaRow}>
           <Text style={styles.metaText}>
-            Counselor: <Text style={{ fontWeight: "700", color: "#334155" }}>{item.assignedCaller || "Unassigned"}</Text>
+            Staff: <Text style={{ fontWeight: "700", color: "#334155" }}>{item.assignedCaller || "Unassigned"}</Text>
             {item.callCount !== undefined ? ` • Calls: ${item.callCount}` : ""}
           </Text>
           {item.nextFollowUpDate ? (
@@ -403,10 +444,20 @@ export const QueueScreen: React.FC<QueueScreenProps> = ({ onOpenCallModal, appMo
               : "Wegrow Skill Campus • Daily Telecalling"}
           </Text>
         </View>
-        <TouchableOpacity style={styles.refreshHeaderBtn} onPress={onRefresh} activeOpacity={0.7}>
-          <RefreshCw size={12} color="#1D4ED8" strokeWidth={2.4} style={{ marginRight: 4 }} />
-          <Text style={styles.refreshHeaderText}>Refresh</Text>
-        </TouchableOpacity>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          <TouchableOpacity
+            style={[styles.refreshHeaderBtn, showFilters && { backgroundColor: "#DBEAFE", borderColor: "#93C5FD" }]}
+            onPress={() => setShowFilters((v) => !v)}
+            activeOpacity={0.7}
+          >
+            <Filter size={12} color="#1D4ED8" strokeWidth={2.4} style={{ marginRight: 4 }} />
+            <Text style={styles.refreshHeaderText}>{showFilters ? "Hide ▴" : "Filters ▾"}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.refreshHeaderBtn} onPress={onRefresh} activeOpacity={0.7}>
+            <RefreshCw size={12} color="#1D4ED8" strokeWidth={2.4} style={{ marginRight: 4 }} />
+            <Text style={styles.refreshHeaderText}>Refresh</Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       {/* Offline Notice if CRM is unreachable */}
@@ -418,8 +469,10 @@ export const QueueScreen: React.FC<QueueScreenProps> = ({ onOpenCallModal, appMo
         </View>
       )}
 
-      {/* 2. Staff Filter Horizontal Chips */}
-      <View style={styles.staffFilterSection}>
+      {showFilters && (
+        <>
+          {/* 2. Staff Filter Horizontal Chips */}
+          <View style={styles.staffFilterSection}>
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -558,7 +611,46 @@ export const QueueScreen: React.FC<QueueScreenProps> = ({ onOpenCallModal, appMo
             </TouchableOpacity>
           </View>
         </View>
+
+        {/* Day Filter Bar (All / Yesterday Pending / Today) */}
+        <View style={[styles.sortRow, { marginTop: 6 }]}>
+          <View style={styles.sortLabelGroup}>
+            <Clock size={11} color="#475569" strokeWidth={2.2} />
+            <Text style={styles.sortLabelText}>Day:</Text>
+          </View>
+          <View style={styles.sortButtonsPill}>
+            <TouchableOpacity
+              style={[styles.sortBtn, dayFilter === "All" && styles.sortBtnActive]}
+              onPress={() => setDayFilter("All")}
+              activeOpacity={0.7}
+            >
+              <Text style={[styles.sortBtnText, dayFilter === "All" && styles.sortBtnTextActive]}>
+                All
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.sortBtn, dayFilter === "Yesterday" && styles.sortBtnActive]}
+              onPress={() => setDayFilter("Yesterday")}
+              activeOpacity={0.7}
+            >
+              <Text style={[styles.sortBtnText, dayFilter === "Yesterday" && styles.sortBtnTextActive]}>
+                ⏮ Yesterday Pending
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.sortBtn, dayFilter === "Today" && styles.sortBtnActive]}
+              onPress={() => setDayFilter("Today")}
+              activeOpacity={0.7}
+            >
+              <Text style={[styles.sortBtnText, dayFilter === "Today" && styles.sortBtnTextActive]}>
+                📅 Today
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
       </View>
+        </>
+      )}
 
       {/* 4. Queue List */}
       {loading ? (

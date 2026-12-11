@@ -1,4 +1,5 @@
 import { CallRecord, AttendanceRecord } from "../types";
+import { getISTDate } from "../utils/ist";
 
 export const ExportService = {
   /**
@@ -12,7 +13,7 @@ export const ExportService = {
     calls: CallRecord[],
     callerName: string
   ): string {
-    const today = attendance?.date || new Date().toISOString().split("T")[0];
+    const today = attendance?.date || getISTDate();
 
     const cleanStr = (val: any) =>
       String(val || "")
@@ -219,7 +220,7 @@ export const ExportService = {
     calls: CallRecord[],
     callerName: string
   ): string {
-    const today = attendance?.date || new Date().toISOString().split("T")[0];
+    const today = attendance?.date || getISTDate();
 
     const clean = (val: any) =>
       String(val || "")

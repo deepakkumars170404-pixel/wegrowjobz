@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { Text, TextStyle, StyleProp } from "react-native";
+import { formatISTTimeSec } from "../utils/ist";
 
 interface LiveClockProps {
   style?: StyleProp<TextStyle>;
@@ -8,11 +9,11 @@ interface LiveClockProps {
 }
 
 export const LiveClock: React.FC<LiveClockProps> = React.memo(({ style, prefix = "", suffix = "" }) => {
-  const [time, setTime] = useState(() => new Date().toLocaleTimeString());
+  const [time, setTime] = useState(() => formatISTTimeSec());
 
   useEffect(() => {
     const timer = setInterval(() => {
-      setTime(new Date().toLocaleTimeString());
+      setTime(formatISTTimeSec());
     }, 1000);
     return () => clearInterval(timer);
   }, []);

@@ -2,6 +2,7 @@ import { CallRecord, CallDisposition, Lead } from "../types";
 import { StorageService } from "./storage";
 import { supabaseMobile, isSupabaseReady } from "./supabase";
 import { TelephonyService } from "./telephony";
+import { getISTDate, formatISTTimeSec } from "../utils/ist";
 
 export const ApiService = {
   async getBaseUrl(): Promise<string> {
@@ -23,7 +24,7 @@ export const ApiService = {
   },
 
   async getTodayStaffMetrics(callerName: string): Promise<{ totalCalls: number; spokenSeconds: number }> {
-    const today = new Date().toISOString().split("T")[0];
+    const today = getISTDate();
     let totalCalls = 0;
     let spokenSeconds = 0;
 
@@ -424,17 +425,11 @@ export const ApiService = {
         ? "Admitted"
         : record.disposition;
 
-    const dateStr = record.callDate || new Date(record.timestamp || Date.now()).toLocaleDateString("en-CA");
+    const dateStr = record.callDate || getISTDate(record.timestamp || Date.now());
     const endMs = record.timestamp || Date.now();
     const durSec = typeof record.durationSeconds === "number" ? record.durationSeconds : 0;
     const startMs = endMs - durSec * 1000;
-    const formatTimeWithSec = (d: Date) =>
-      d.toLocaleTimeString("en-US", {
-        hour: "numeric",
-        minute: "2-digit",
-        second: "2-digit",
-        hour12: true,
-      });
+    const formatTimeWithSec = (d: Date) => formatISTTimeSec(d);
 
     const validStartTime =
       record.callStartTime &&
@@ -663,17 +658,11 @@ export const ApiService = {
 
     try {
       const startMs = data.timestamp || Date.now();
-      const dur = data.durationSeconds || 0;
+      const dur = data.isMissed ? 0 : (data.durationSeconds || 0);
       const endMs = startMs + (dur * 1000);
       const startDate = new Date(startMs);
-      const localDateStr = startDate.toLocaleDateString("en-CA");
-      const formatTime = (d: Date) =>
-        d.toLocaleTimeString("en-US", {
-          hour: "numeric",
-          minute: "2-digit",
-          second: "2-digit",
-          hour12: true,
-        });
+      const localDateStr = getISTDate(startDate);
+      const formatTime = (d: Date) => formatISTTimeSec(d);
       const startTimeStr = formatTime(startDate);
       const endTimeStr = formatTime(new Date(endMs));
       const formattedDur = `${Math.floor(dur / 60)}m ${dur % 60}s`;
@@ -692,14 +681,14 @@ export const ApiService = {
       if (isSupabaseReady() && supabaseMobile) {
         const { data: found } = await supabaseMobile
           .from("jobz_leads")
-          .select("id, full_name, phone, status, assigned_telecaller")
+          .select("id, student_name, phone, status, assigned_caller")
           .ilike("phone", `%${cleanDigits}%`)
           .limit(1)
           .maybeSingle();
 
         if (found?.id) {
           existingLeadId = found.id;
-          if (found.full_name) existingName = found.full_name;
+          if (found.student_name) existingName = found.student_name;
         } else {
           // Brand new candidate: create an entry so this number is NEVER lost in CRM!
           isNewCandidate = true;
@@ -708,13 +697,14 @@ export const ApiService = {
           await supabaseMobile.from("jobz_leads").insert([
             {
               id: newLeadId,
-              full_name: `Incoming: ${cleanDigits}`,
+              student_name: data.isIncoming ? `Incoming: ${cleanDigits}` : `Call: ${cleanDigits}`,
               phone: cleanDigits,
               lead_source: data.isIncoming ? "Office SIM Incoming" : "Office SIM Outgoing",
-              assigned_telecaller: data.callerName || "Muthumeena",
+              assigned_caller: data.callerName || "Muthumeena",
               status: "New",
               priority: "Warm",
-              notes: `Auto-captured from Office SIM (${data.callType}, duration: ${dur}s)`,
+              stage: "New Enquiry",
+              enquiry_date: localDateStr,
               created_at: new Date(startMs).toISOString(),
             },
           ]);
@@ -809,20 +799,25 @@ export const ApiService = {
         updated_at: new Date().toISOString(),
       };
 
+      let synced = false;
       if (isSupabaseReady() && supabaseMobile) {
-        await supabaseMobile.from("jobz_attendance").upsert(payload, { onConflict: "id" });
+        const { error } = await supabaseMobile.from("jobz_attendance").upsert(payload, { onConflict: "id" });
+        if (!error) synced = true;
       }
 
       // Also sync via server API route so Website Team & Reports stay 100% live
       const baseUrl = await ApiService.getBaseUrl();
       const targetUrl = baseUrl ? `${baseUrl}/api/attendance` : "https://wegrowjobz.vercel.app/api/attendance";
-      await fetch(targetUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      }).catch(() => {});
+      try {
+        const res = await fetch(targetUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        if (res.ok) synced = true;
+      } catch {}
 
-      return true;
+      return synced;
     } catch {
       return false;
     }
