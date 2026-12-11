@@ -18,6 +18,7 @@ import {
   Settings,
   GitBranch,
   Lock,
+  Sparkles,
 } from "lucide-react";
 import { WeGrowLogo } from "@/components/shared/WeGrowLogo";
 import { useCRM } from "@/context/CRMContext";
@@ -98,6 +99,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
           icon: GitBranch,
         },
         {
+          title: "Job Matcher",
+          href: "/job-matcher",
+          icon: Sparkles,
+        },
+        {
           title: "Call History & Logs",
           href: "/calls",
           icon: PhoneCall,
@@ -124,6 +130,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
           title: "Job Deals Pipeline",
           href: "/pipeline",
           icon: GitBranch,
+        },
+        {
+          title: "Job Matcher",
+          href: "/job-matcher",
+          icon: Sparkles,
         },
         {
           title: "Call History & Logs",
@@ -173,6 +184,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
           title: "Job Deals Pipeline",
           href: "/pipeline",
           icon: GitBranch,
+        },
+        {
+          title: "Job Matcher",
+          href: "/job-matcher",
+          icon: Sparkles,
         },
         {
           title: "My Call Logs",
