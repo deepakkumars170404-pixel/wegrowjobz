@@ -429,12 +429,9 @@ export default function JobzPipelinePage() {
                             <span>{cand.city || "Tamil Nadu"}</span>
                           </div>
 
-                          {/* Deal Value Pill */}
-                          <div className="mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-between">
-                            <span className="text-[10px] font-semibold text-slate-400">
-                              Val: <b className="text-slate-800">₹{(dealVal / 1000).toFixed(0)}k</b>
-                            </span>
-                            <span className="text-[10px] text-slate-500 font-medium truncate max-w-[100px]">
+                          {/* Assigned Caller */}
+                          <div className="mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-end">
+                            <span className="text-[10px] text-slate-500 font-medium truncate max-w-[140px]">
                               👤 {cand.assignedCaller || "Unassigned"}
                             </span>
                           </div>

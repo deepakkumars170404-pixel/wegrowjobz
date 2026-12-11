@@ -705,10 +705,6 @@ export default function LeadDetailPage() {
                   <span className="font-bold text-slate-800">{lead.courseInterested}</span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-slate-500 font-medium">Estimated Tuition:</span>
-                  <span className="font-bold font-mono text-[#142B52]">₹45,000</span>
-                </div>
-                <div className="flex items-center justify-between">
                   <span className="text-slate-500 font-medium">Current Stage:</span>
                   <span className="font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 text-[11px]">
                     {lead.status}
