@@ -18,6 +18,7 @@ import {
   MessageSquare,
 } from "lucide-react";
 import { useCRM } from "@/context/CRMContext";
+import { PowerBIOwnerDashboard } from "@/components/dashboard/PowerBIOwnerDashboard";
 import { WEGROW_STAFF_MEMBERS } from "@/types";
 import { UniversalImportModal } from "@/components/leads/UniversalImportModal";
 import { LEAD_CATEGORIES, getLeadCategory } from "@/lib/leadCategory";
@@ -113,6 +114,14 @@ export default function DashboardPage() {
   const recentCandidates = useMemo(() => {
     return leads.slice(0, 6);
   }, [leads]);
+
+  if (isOwner) {
+    return (
+      <div className="max-w-7xl mx-auto">
+        <PowerBIOwnerDashboard />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
