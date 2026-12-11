@@ -211,6 +211,13 @@ export const CRMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   });
   const [currentUser, setCurrentUser] = useState<AppUser>(initialUsers[0]);
   const [activeUserRole, setActiveUserRole] = useState<string>("Owner");
+
+  // Strict Role Lock: activeUserRole must always match the logged-in user's role
+  useEffect(() => {
+    if (currentUser?.role && activeUserRole !== currentUser.role) {
+      setActiveUserRole(currentUser.role);
+    }
+  }, [currentUser?.id, currentUser?.role, activeUserRole]);
   const [securityPin, setSecurityPin] = useState<string>("7708");
   const [isManagementUnlocked, setIsManagementUnlocked] = useState<boolean>(false);
 

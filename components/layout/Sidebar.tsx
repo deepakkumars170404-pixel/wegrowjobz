@@ -19,6 +19,7 @@ import {
   GitBranch,
   Lock,
   Sparkles,
+  LogOut,
 } from "lucide-react";
 import { WeGrowLogo } from "@/components/shared/WeGrowLogo";
 import { useCRM } from "@/context/CRMContext";
@@ -226,85 +227,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </button>
         </div>
 
-        {/* 3 Roles Switcher: Owner vs Admin vs Telecaller */}
-        {!collapsed && (
-          <div className="px-3 pt-3 pb-2">
-            <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-2.5 shadow-xs">
-              <div className="flex items-center justify-between mb-1.5">
-                <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
-                  <UserCheck className="w-3.5 h-3.5 text-blue-600" />
-                  Role View
-                </span>
-                <span className={cn(
-                  "text-[10px] font-bold px-2 py-0.5 rounded-full",
-                  isOwner ? "bg-blue-100 text-blue-700" :
-                  isAdmin ? "bg-purple-100 text-purple-700" :
-                  "bg-emerald-100 text-emerald-700"
-                )}>
-                  {isOwner ? "Owner" : isAdmin ? "Admin" : "Telecaller"}
-                </span>
-              </div>
-              <div className="grid grid-cols-3 gap-1 bg-slate-200/60 p-1 rounded-lg text-center">
-                <button
-                  type="button"
-                  onClick={() => handleSelectRole("Owner")}
-                  className={cn(
-                    "flex items-center justify-center gap-1 py-1 text-[11px] font-semibold rounded-md transition-all cursor-pointer",
-                    isOwner
-                      ? "bg-white text-blue-900 shadow-xs font-bold"
-                      : "text-slate-600 hover:text-slate-900"
-                  )}
-                  title="Executive Owner & Management View (Requires PIN)"
-                >
-                  <Shield className="w-3 h-3 text-blue-600 shrink-0" />
-                  <span>Owner</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleSelectRole("Admin")}
-                  className={cn(
-                    "flex items-center justify-center gap-1 py-1 text-[11px] font-semibold rounded-md transition-all cursor-pointer",
-                    isAdmin
-                      ? "bg-white text-purple-900 shadow-xs font-bold"
-                      : "text-slate-600 hover:text-slate-900"
-                  )}
-                  title="Supervisor Admin Floor & Allocation View (Requires PIN)"
-                >
-                  <UserCheck className="w-3 h-3 text-purple-600 shrink-0" />
-                  <span>Admin</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleSelectRole("Telecaller")}
-                  className={cn(
-                    "flex items-center justify-center gap-1 py-1 text-[11px] font-semibold rounded-md transition-all cursor-pointer",
-                    !isManagement
-                      ? "bg-white text-emerald-800 shadow-xs font-bold"
-                      : "text-slate-600 hover:text-slate-900"
-                  )}
-                  title="Calling Floor Agent Desk"
-                >
-                  <Headphones className="w-3 h-3 text-emerald-600 shrink-0" />
-                  <span>Caller</span>
-                </button>
-              </div>
-
-              {/* 🔒 Lock Management Desk Button */}
-              {isManagement && (
-                <button
-                  type="button"
-                  onClick={lockManagementSession}
-                  className="mt-2 w-full flex items-center justify-center gap-1.5 py-1.5 text-[11px] font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200/90 rounded-lg transition-all cursor-pointer shadow-2xs"
-                  title="Lock management session and return to Telecaller desk"
-                >
-                  <Lock className="w-3 h-3 text-rose-600 shrink-0" />
-                  <span>Lock Management Desk</span>
-                </button>
-              )}
-            </div>
-          </div>
-        )}
-
         {/* Navigation Menu */}
         <nav className="flex-1 px-3 py-3 space-y-1.5 overflow-y-auto scrollbar-thin">
           {navItems.map((item) => {
@@ -372,15 +294,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {/* User Profile Footer */}
         <div className="p-3 border-t border-slate-100 bg-slate-50/50">
           <div
-            onClick={() => {
-              setPinTargetRole(isOwner ? "Owner" : isAdmin ? "Admin" : "Telecaller");
-              setIsPinModalOpen(true);
-            }}
             className={cn(
-              "flex items-center gap-3 p-2 rounded-xl bg-white border border-slate-200/60 shadow-xs cursor-pointer hover:border-blue-300 hover:shadow-sm transition-all group",
+              "flex items-center gap-3 p-2 rounded-xl bg-white border border-slate-200/60 shadow-xs",
               collapsed && "justify-center p-1"
             )}
-            title="Click to Switch Account or Re-Login"
           >
             <div className="flex items-center justify-center w-8 h-8 rounded-full bg-blue-100 text-blue-700 font-bold text-xs ring-1 ring-blue-300 overflow-hidden shrink-0">
               {currentUser?.avatar ? (
@@ -391,21 +308,32 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
 
             {!collapsed && (
-              <div className="flex-1 min-w-0">
-                <p className="text-xs font-bold text-slate-800 truncate leading-tight group-hover:text-blue-700">
-                  {currentUser?.name || (isOwner ? "Thavabalan" : "Telecalling Staff")}
-                </p>
-                <div className="flex items-center gap-1.5 mt-0.5">
+              <div className="flex-1 min-w-0 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-slate-800 truncate leading-tight">
+                    {currentUser?.name || (isOwner ? "Thavabalan" : "Telecalling Staff")}
+                  </p>
                   <span className={cn(
-                    "text-[10px] font-semibold px-1.5 py-0.2 rounded-sm",
+                    "inline-block mt-0.5 text-[10px] font-semibold px-1.5 py-0.2 rounded-sm",
                     isOwner ? "bg-blue-50 text-blue-700" :
                     isAdmin ? "bg-purple-50 text-purple-700" :
                     "bg-emerald-50 text-emerald-700"
                   )}>
-                    {currentUser?.role || (isOwner ? "Owner" : "Telecaller")}
+                    {currentUser?.role || (isOwner ? "Owner" : isAdmin ? "Admin" : "Telecaller")}
                   </span>
-                  <span className="text-[10px] text-slate-400 group-hover:text-blue-600">Switch ▾</span>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    logoutUser();
+                    setPinTargetRole("Owner");
+                    setIsPinModalOpen(true);
+                  }}
+                  className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 border border-transparent hover:border-rose-200 transition-colors cursor-pointer shrink-0"
+                  title="Sign Out"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                </button>
               </div>
             )}
           </div>

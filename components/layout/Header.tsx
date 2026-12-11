@@ -17,6 +17,7 @@ import {
   Lock,
   User,
   Settings,
+  LogOut,
 } from "lucide-react";
 import { useCRM } from "@/context/CRMContext";
 import { SecurityPinModal } from "@/components/shared/SecurityPinModal";
@@ -41,6 +42,7 @@ export const Header: React.FC<HeaderProps> = ({
     users,
     currentUser,
     isManagementUnlocked,
+    logoutUser,
   } = useCRM();
 
   const [searchQuery, setSearchQuery] = useState("");
@@ -241,131 +243,41 @@ export const Header: React.FC<HeaderProps> = ({
           <Settings className="w-3.5 h-3.5 text-slate-400 group-hover:text-blue-600 transition-colors" />
         </button>
 
-        {/* Role & Telecaller Switcher Dropdown */}
-        <div className="relative" ref={roleDropdownRef}>
-          <button
-            onClick={() => setIsRoleDropdownOpen(!isRoleDropdownOpen)}
-            className="flex items-center gap-1.5 px-3 py-2 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 transition-all shadow-xs"
-          >
+        {/* Locked Role Badge + Sign Out Only (No Role/User Switching) */}
+        <div className="flex items-center gap-2">
+          <span className="flex items-center gap-1.5 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700">
             {isOwner ? (
               <>
                 <Shield className="w-3.5 h-3.5 text-blue-600" />
-                <span className="font-bold text-blue-900">👑 Owner Mode</span>
+                <span className="text-blue-900">Owner</span>
+              </>
+            ) : currentUser?.role === "Admin" || activeUserRole.includes("Admin") ? (
+              <>
+                <UserCheck className="w-3.5 h-3.5 text-purple-600" />
+                <span className="text-purple-900">Admin</span>
               </>
             ) : (
               <>
                 <Headphones className="w-3.5 h-3.5 text-emerald-600" />
-                <span className="font-bold text-emerald-900">{activeUserRole}</span>
+                <span className="text-emerald-900">Telecaller</span>
               </>
             )}
-            <ChevronDown className="w-3.5 h-3.5 text-slate-400 ml-0.5" />
+          </span>
+
+          <button
+            type="button"
+            onClick={() => {
+              logoutUser();
+              setAuthTargetRole("Owner");
+              setAuthTargetUser(null);
+              setIsAuthModalOpen(true);
+            }}
+            className="flex items-center gap-1.5 px-3 py-2 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-xl text-xs font-bold text-rose-700 transition-colors cursor-pointer"
+            title="Sign Out to switch account"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Sign Out</span>
           </button>
-
-          {isRoleDropdownOpen && (
-            <div className="absolute right-0 top-full mt-1.5 w-60 bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 z-50 animate-in fade-in slide-in-from-top-1">
-              {/* My Profile Quick Option */}
-              <button
-                onClick={() => {
-                  setIsRoleDropdownOpen(false);
-                  setIsProfileModalOpen(true);
-                }}
-                className="w-full flex items-center justify-between px-3 py-2 text-xs font-bold text-blue-700 hover:bg-blue-50/70 transition-colors border-b border-slate-100"
-              >
-                <div className="flex items-center gap-2">
-                  <User className="w-3.5 h-3.5 text-blue-600" />
-                  <span>My Profile & Settings</span>
-                </div>
-                <Settings className="w-3 h-3 text-blue-500" />
-              </button>
-              <div className="px-3 py-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                Management Roles
-              </div>
-              <button
-                onClick={() => {
-                  setIsRoleDropdownOpen(false);
-                  if (currentUser?.role === "Owner" && isManagementUnlocked) {
-                    setActiveUserRole("Owner");
-                  } else {
-                    setAuthTargetRole("Owner");
-                    setIsAuthModalOpen(true);
-                  }
-                }}
-                className="w-full flex items-center justify-between px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
-              >
-                <div className="flex items-center gap-2">
-                  <Shield className="w-4 h-4 text-blue-600" />
-                  <span>👑 Owner (Thavabalan)</span>
-                </div>
-                {isOwner && <Check className="w-3.5 h-3.5 text-blue-600" />}
-              </button>
-
-              <div className="border-t border-slate-100 my-1" />
-              <div className="px-3 py-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                Admins (Full Access)
-              </div>
-              <button
-                onClick={() => {
-                  setIsRoleDropdownOpen(false);
-                  if (currentUser?.role === "Admin" && isManagementUnlocked) {
-                    setActiveUserRole("Admin (Gopinath)");
-                  } else {
-                    setAuthTargetRole("Admin");
-                    setIsAuthModalOpen(true);
-                  }
-                }}
-                className="w-full flex items-center justify-between px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"
-              >
-                <div className="flex items-center gap-2">
-                  <Shield className="w-3.5 h-3.5 text-purple-600" />
-                  <span>🛡️ Gopinath (HR)</span>
-                </div>
-                {activeUserRole === "Admin (Gopinath)" && <Check className="w-3.5 h-3.5 text-purple-600" />}
-              </button>
-              <button
-                onClick={() => {
-                  setIsRoleDropdownOpen(false);
-                  if (currentUser?.role === "Admin" && isManagementUnlocked) {
-                    setActiveUserRole("Admin (Vijayakumar)");
-                  } else {
-                    setAuthTargetRole("Admin");
-                    setIsAuthModalOpen(true);
-                  }
-                }}
-                className="w-full flex items-center justify-between px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"
-              >
-                <div className="flex items-center gap-2">
-                  <Shield className="w-3.5 h-3.5 text-purple-600" />
-                  <span>🛡️ Vijayakumar</span>
-                </div>
-                {activeUserRole === "Admin (Vijayakumar)" && <Check className="w-3.5 h-3.5 text-purple-600" />}
-              </button>
-
-              <div className="border-t border-slate-100 my-1" />
-              <div className="px-3 py-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                Telecaller Staff
-              </div>
-
-              {staffList.map((staff) => {
-                const isSelected = activeUserRole === `Telecaller (${staff})` || (activeUserRole === "Telecaller" && staff === "Muthumeena");
-                return (
-                  <button
-                    key={staff}
-                    onClick={() => {
-                      setActiveUserRole(`Telecaller (${staff})`);
-                      setIsRoleDropdownOpen(false);
-                    }}
-                    className="w-full flex items-center justify-between px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"
-                  >
-                    <div className="flex items-center gap-2">
-                      <Headphones className="w-3.5 h-3.5 text-emerald-600" />
-                      <span>{staff}</span>
-                    </div>
-                    {isSelected && <Check className="w-3.5 h-3.5 text-emerald-600" />}
-                  </button>
-                );
-              })}
-            </div>
-          )}
         </div>
       </div>
 
