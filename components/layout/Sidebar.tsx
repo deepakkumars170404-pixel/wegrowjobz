@@ -85,7 +85,30 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const isAdmin = activeUserRole === "Admin";
   const isManagement = isOwner || isAdmin;
 
-  const navItems = isManagement
+  const navItems = isOwner
+    ? [
+        {
+          title: "Dashboard",
+          href: "/",
+          icon: LayoutDashboard,
+        },
+        {
+          title: "Job Deals Pipeline",
+          href: "/pipeline",
+          icon: GitBranch,
+        },
+        {
+          title: "Call History & Logs",
+          href: "/calls",
+          icon: PhoneCall,
+        },
+        {
+          title: "Staff & Attendance",
+          href: "/team",
+          icon: UserCheck,
+        },
+      ]
+    : isAdmin
     ? [
         {
           title: "Dashboard",

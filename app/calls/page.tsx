@@ -623,11 +623,11 @@ export default function CallManagementPage() {
           </div>
         </div>
 
-        {/* Row 2: Status + Type + Department (Cleanly Aligned) */}
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-2.5 pb-3 border-b border-slate-100">
+        {/* Row 2: Status + Type + Department + Profile (Clean 2-Column Aligned Grid) */}
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-3 pb-3 border-b border-slate-100">
           {/* Status Filter */}
           <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="text-xs font-bold text-slate-500 mr-0.5 flex items-center gap-1 whitespace-nowrap">
+            <span className="w-24 shrink-0 text-xs font-bold text-slate-500 flex items-center gap-1 whitespace-nowrap">
               <Filter className="w-3.5 h-3.5" />
               <span>Status:</span>
             </span>
@@ -664,7 +664,7 @@ export default function CallManagementPage() {
 
           {/* Direction Filter: Incoming / Outgoing / Missed */}
           <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="text-xs font-bold text-slate-500 mr-0.5 whitespace-nowrap">Type:</span>
+            <span className="w-24 shrink-0 text-xs font-bold text-slate-500 whitespace-nowrap">Type:</span>
             {(["All", "Incoming", "Outgoing", "Missed"] as const).map((dir) => (
               <button
                 key={dir}
@@ -695,7 +695,7 @@ export default function CallManagementPage() {
 
           {/* Department / Category Split Filter */}
           <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="text-xs font-bold text-slate-500 mr-0.5 whitespace-nowrap">Department:</span>
+            <span className="w-24 shrink-0 text-xs font-bold text-slate-500 whitespace-nowrap">Department:</span>
             <button
               type="button"
               onClick={() => setOwnerCategoryFilter("All")}
@@ -727,7 +727,7 @@ export default function CallManagementPage() {
 
           {/* Profile Type Split: Jobseekers vs Recruiters / HR */}
           <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="text-xs font-bold text-slate-500 mr-0.5 whitespace-nowrap">Profile:</span>
+            <span className="w-24 shrink-0 text-xs font-bold text-slate-500 whitespace-nowrap">Profile:</span>
             {(
               [
                 { key: "All", label: `All (${allCalls.length})`, activeCls: "bg-slate-800 text-white border-slate-900" },
