@@ -1,0 +1,350 @@
+"use client";
+
+import React, { useMemo, useState } from "react";
+import Link from "next/link";
+import {
+  Building2,
+  Users2,
+  CheckCircle2,
+  XCircle,
+  PhoneCall,
+  MessageSquare,
+  ExternalLink,
+  Search,
+  X,
+} from "lucide-react";
+import { useCRM } from "@/context/CRMContext";
+import { getProfileType } from "@/lib/leadCategory";
+import { Lead } from "@/types";
+
+type BucketKey =
+  | "hr_interested"
+  | "hr_not_interested"
+  | "cand_interested"
+  | "cand_not_interested"
+  | null;
+
+function classifyInterest(lead: Lead): "interested" | "not_interested" | "other" {
+  const s = String(lead.status || "").toLowerCase();
+  const note = String(lead.callHistory?.[0]?.remarks || lead.notes?.[0]?.content || "").toLowerCase();
+  const p = String(lead.priority || "").toLowerCase();
+
+  if (
+    s.includes("not interested") ||
+    s.includes("not hiring") ||
+    s === "lost" ||
+    s === "rejected" ||
+    note.includes("not interested") ||
+    note.includes("not hiring")
+  ) {
+    return "not_interested";
+  }
+
+  if (
+    s.includes("interested") ||
+    s.includes("requirement open") ||
+    s === "shortlisted" ||
+    s === "placed" ||
+    p === "hot" ||
+    p === "warm" ||
+    note.includes("requirement open")
+  ) {
+    return "interested";
+  }
+
+  return "other";
+}
+
+export default function InterestTrackerPage() {
+  const { leads } = useCRM();
+  const [selectedBucket, setSelectedBucket] = useState<BucketKey>(null);
+  const [search, setSearch] = useState("");
+
+  const buckets = useMemo(() => {
+    const hrInterested: Lead[] = [];
+    const hrNotInterested: Lead[] = [];
+    const candInterested: Lead[] = [];
+    const candNotInterested: Lead[] = [];
+
+    for (const l of leads) {
+      const pType = getProfileType(l);
+      const cls = classifyInterest(l);
+      if (pType === "recruiter") {
+        if (cls === "interested") hrInterested.push(l);
+        else if (cls === "not_interested") hrNotInterested.push(l);
+      } else {
+        if (cls === "interested") candInterested.push(l);
+        else if (cls === "not_interested") candNotInterested.push(l);
+      }
+    }
+
+    return { hrInterested, hrNotInterested, candInterested, candNotInterested };
+  }, [leads]);
+
+  const hrTotal = Math.max(1, buckets.hrInterested.length + buckets.hrNotInterested.length);
+  const hrIntPct = Math.round((buckets.hrInterested.length / hrTotal) * 100);
+
+  const candTotal = Math.max(1, buckets.candInterested.length + buckets.candNotInterested.length);
+  const candIntPct = Math.round((buckets.candInterested.length / candTotal) * 100);
+
+  const activeList = useMemo(() => {
+    let list: Lead[] = [];
+    if (selectedBucket === "hr_interested") list = buckets.hrInterested;
+    else if (selectedBucket === "hr_not_interested") list = buckets.hrNotInterested;
+    else if (selectedBucket === "cand_interested") list = buckets.candInterested;
+    else if (selectedBucket === "cand_not_interested") list = buckets.candNotInterested;
+
+    if (!search.trim()) return list;
+    const q = search.trim().toLowerCase();
+    return list.filter(
+      (l) =>
+        (l.studentName || "").toLowerCase().includes(q) ||
+        (l.phone || "").toLowerCase().includes(q) ||
+        (l.courseInterested || "").toLowerCase().includes(q)
+    );
+  }, [selectedBucket, buckets, search]);
+
+  const bucketTitle: Record<Exclude<BucketKey, null>, string> = {
+    hr_interested: "Interested Companies / HR (Tie-Up Ready)",
+    hr_not_interested: "Not Interested Companies / HR",
+    cand_interested: "Interested Candidates",
+    cand_not_interested: "Not Interested Candidates",
+  };
+
+  return (
+    <div className="p-4 sm:p-6 max-w-7xl mx-auto space-y-6">
+      {/* Header */}
+      <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex items-center justify-between">
+        <div>
+          <h1 className="text-xl font-bold text-slate-900">Tie-Ups & Interest</h1>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Click any Interested / Not Interested card below to open the contact list
+          </p>
+        </div>
+      </div>
+
+      {/* 2 Clean Power BI Donut Cards */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        {/* Card 1: Companies / HR */}
+        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-5">
+          <div className="flex items-center gap-2.5">
+            <div className="p-2 rounded-xl bg-purple-50 text-purple-600">
+              <Building2 className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="text-sm font-bold text-slate-900">Companies / HR Tie-Up Status</h2>
+              <p className="text-[11px] text-slate-500">Interested vs Not Interested Companies</p>
+            </div>
+          </div>
+
+          <div className="flex flex-col sm:flex-row items-center justify-around gap-6">
+            <div
+              className="w-36 h-36 rounded-full relative flex items-center justify-center shrink-0"
+              style={{
+                background:
+                  buckets.hrInterested.length + buckets.hrNotInterested.length === 0
+                    ? "#e2e8f0"
+                    : `conic-gradient(#10b981 0% ${hrIntPct}%, #f43f5e ${hrIntPct}% 100%)`,
+              }}
+            >
+              <div className="w-24 h-24 rounded-full bg-white flex flex-col items-center justify-center">
+                <span className="text-xl font-bold text-slate-900">
+                  {buckets.hrInterested.length + buckets.hrNotInterested.length}
+                </span>
+                <span className="text-[10px] text-slate-400 font-semibold">COMPANIES</span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 w-full sm:max-w-[230px]">
+              <button
+                type="button"
+                onClick={() => setSelectedBucket(selectedBucket === "hr_interested" ? null : "hr_interested")}
+                className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer flex items-center justify-between ${
+                  selectedBucket === "hr_interested"
+                    ? "bg-emerald-50 border-emerald-400 ring-2 ring-emerald-200"
+                    : "bg-slate-50 border-slate-200 hover:bg-emerald-50/50"
+                }`}
+              >
+                <div className="flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                  <span className="text-xs font-bold text-slate-700">Interested</span>
+                </div>
+                <span className="text-lg font-black text-emerald-700">{buckets.hrInterested.length}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setSelectedBucket(selectedBucket === "hr_not_interested" ? null : "hr_not_interested")}
+                className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer flex items-center justify-between ${
+                  selectedBucket === "hr_not_interested"
+                    ? "bg-rose-50 border-rose-400 ring-2 ring-rose-200"
+                    : "bg-slate-50 border-slate-200 hover:bg-rose-50/50"
+                }`}
+              >
+                <div className="flex items-center gap-2">
+                  <XCircle className="w-4 h-4 text-rose-600" />
+                  <span className="text-xs font-bold text-slate-700">Not Interested</span>
+                </div>
+                <span className="text-lg font-black text-rose-700">{buckets.hrNotInterested.length}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Card 2: Candidates */}
+        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-5">
+          <div className="flex items-center gap-2.5">
+            <div className="p-2 rounded-xl bg-blue-50 text-blue-600">
+              <Users2 className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="text-sm font-bold text-slate-900">Candidates Interest Status</h2>
+              <p className="text-[11px] text-slate-500">Interested vs Not Interested Jobseekers</p>
+            </div>
+          </div>
+
+          <div className="flex flex-col sm:flex-row items-center justify-around gap-6">
+            <div
+              className="w-36 h-36 rounded-full relative flex items-center justify-center shrink-0"
+              style={{
+                background:
+                  buckets.candInterested.length + buckets.candNotInterested.length === 0
+                    ? "#e2e8f0"
+                    : `conic-gradient(#3b82f6 0% ${candIntPct}%, #f43f5e ${candIntPct}% 100%)`,
+              }}
+            >
+              <div className="w-24 h-24 rounded-full bg-white flex flex-col items-center justify-center">
+                <span className="text-xl font-bold text-slate-900">
+                  {buckets.candInterested.length + buckets.candNotInterested.length}
+                </span>
+                <span className="text-[10px] text-slate-400 font-semibold">CANDIDATES</span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 w-full sm:max-w-[230px]">
+              <button
+                type="button"
+                onClick={() => setSelectedBucket(selectedBucket === "cand_interested" ? null : "cand_interested")}
+                className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer flex items-center justify-between ${
+                  selectedBucket === "cand_interested"
+                    ? "bg-blue-50 border-blue-400 ring-2 ring-blue-200"
+                    : "bg-slate-50 border-slate-200 hover:bg-blue-50/50"
+                }`}
+              >
+                <div className="flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-blue-600" />
+                  <span className="text-xs font-bold text-slate-700">Interested</span>
+                </div>
+                <span className="text-lg font-black text-blue-700">{buckets.candInterested.length}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setSelectedBucket(selectedBucket === "cand_not_interested" ? null : "cand_not_interested")}
+                className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer flex items-center justify-between ${
+                  selectedBucket === "cand_not_interested"
+                    ? "bg-rose-50 border-rose-400 ring-2 ring-rose-200"
+                    : "bg-slate-50 border-slate-200 hover:bg-rose-50/50"
+                }`}
+              >
+                <div className="flex items-center gap-2">
+                  <XCircle className="w-4 h-4 text-rose-600" />
+                  <span className="text-xs font-bold text-slate-700">Not Interested</span>
+                </div>
+                <span className="text-lg font-black text-rose-700">{buckets.candNotInterested.length}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Drill-Down List (Only shown when user clicks a card) */}
+      {selectedBucket && (
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div className="px-5 py-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <h3 className="text-sm font-bold text-slate-900">{bucketTitle[selectedBucket]}</h3>
+              <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700">
+                {activeList.length}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search name, phone, role..."
+                  className="pl-8 pr-3 py-1.5 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:outline-none"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedBucket(null)}
+                className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100"
+                title="Close list"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          {activeList.length === 0 ? (
+            <div className="p-10 text-center text-xs text-slate-400">No records found in this category.</div>
+          ) : (
+            <div className="divide-y divide-slate-100">
+              {activeList.map((l) => {
+                const cleanPhone = (l.phone || "").replace(/\D/g, "").slice(-10);
+                return (
+                  <div key={l.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/70">
+                    <div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-sm font-bold text-slate-900">{l.studentName}</span>
+                        <span className="text-xs font-mono text-slate-500">{l.phone}</span>
+                        <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
+                          {l.status}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        {l.courseInterested ? `Role: ${l.courseInterested}` : "General"}
+                        {l.callHistory?.[0]?.remarks ? ` • ${l.callHistory[0].remarks}` : ""}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <a
+                        href={`tel:${cleanPhone}`}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-blue-50 text-blue-700 text-xs font-bold hover:bg-blue-100"
+                      >
+                        <PhoneCall className="w-3.5 h-3.5" />
+                        Call
+                      </a>
+                      <a
+                        href={`https://wa.me/91${cleanPhone}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 text-xs font-bold hover:bg-emerald-100"
+                      >
+                        <MessageSquare className="w-3.5 h-3.5" />
+                        WhatsApp
+                      </a>
+                      <Link
+                        href={`/leads/${l.id}`}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold hover:bg-slate-200"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        Profile
+                      </Link>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

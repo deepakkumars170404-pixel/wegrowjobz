@@ -20,6 +20,7 @@ import {
   Lock,
   Sparkles,
   LogOut,
+  Building2,
 } from "lucide-react";
 import { WeGrowLogo } from "@/components/shared/WeGrowLogo";
 import { useCRM } from "@/context/CRMContext";
@@ -100,6 +101,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
           icon: GitBranch,
         },
         {
+          title: "Tie-Ups & Interest",
+          href: "/interest-tracker",
+          icon: Building2,
+        },
+        {
           title: "Call History & Logs",
           href: "/calls",
           icon: PhoneCall,
@@ -126,6 +132,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
           title: "Job Deals Pipeline",
           href: "/pipeline",
           icon: GitBranch,
+        },
+        {
+          title: "Tie-Ups & Interest",
+          href: "/interest-tracker",
+          icon: Building2,
         },
         {
           title: "Call History & Logs",
