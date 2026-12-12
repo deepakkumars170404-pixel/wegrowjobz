@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -31,6 +31,7 @@ import { useCRM } from "@/context/CRMContext";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { LeadPriority, LeadStatus, PipelineStage } from "@/types";
 import { LogCallModal } from "@/components/shared/LogCallModal";
+import { supabase } from "@/lib/supabase";
 
 export default function LeadDetailPage() {
   const params = useParams();
@@ -64,6 +65,65 @@ export default function LeadDetailPage() {
     activeUserRole === "Vijayakumar";
 
   const lead = leads.find((l) => l.id === leadId) || leads[0];
+
+  // Fetch ALL call & form records from Supabase jobz_calls matching this mobile number
+  const [dbPhoneCalls, setDbPhoneCalls] = useState<any[]>([]);
+  useEffect(() => {
+    const clean10 = String(lead?.phone || "").replace(/\D/g, "").slice(-10);
+    if (!supabase || clean10.length < 7) return;
+    let active = true;
+    supabase
+      .from("jobz_calls")
+      .select("*")
+      .ilike("phone", `%${clean10}%`)
+      .order("created_at", { ascending: false })
+      .limit(100)
+      .then(({ data }) => {
+        if (active && Array.isArray(data)) {
+          setDbPhoneCalls(data);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [lead?.phone]);
+
+  const mergedCallHistory = useMemo(() => {
+    const seen = new Set<string>();
+    const list: any[] = [];
+    const sortedDb = [...dbPhoneCalls].sort((a, b) => {
+      const aAuto = String(a.remarks || "").includes("Auto-recorded from Office SIM") ? 1 : 0;
+      const bAuto = String(b.remarks || "").includes("Auto-recorded from Office SIM") ? 1 : 0;
+      return aAuto - bAuto;
+    });
+    for (const c of sortedDb) {
+      const sig = `${c.call_date || ""}_${String(c.call_time || c.from_time || "").replace(/[^0-9a-zA-Z]/g, "").toLowerCase()}`;
+      if (sig !== "_" && seen.has(sig)) continue;
+      if (sig !== "_") seen.add(sig);
+      list.push({
+        id: c.id,
+        callerName: c.caller_name || "Staff",
+        callDate: c.call_date || (c.created_at ? String(c.created_at).slice(0, 10) : ""),
+        callTime: c.call_time || c.from_time || "",
+        duration: c.duration || c.duration_formatted || (c.duration_seconds ? `${c.duration_seconds}s` : "00:00"),
+        durationSeconds: c.duration_seconds || 0,
+        outcome: c.outcome || (c.duration_seconds > 0 ? "Attended Call" : "Not Attended Call"),
+        mindset: c.mindset || "",
+        courseInterested: c.course_interested || "",
+        qualification: c.qualification || "",
+        passedOutYear: c.passed_out_year || "",
+        collegeName: c.college_name || "",
+        remarks: c.remarks || "",
+      });
+    }
+    for (const c of lead?.callHistory || []) {
+      const sig = `${c.callDate || ""}_${String(c.callTime || c.fromTime || "").replace(/[^0-9a-zA-Z]/g, "").toLowerCase()}`;
+      if (sig !== "_" && seen.has(sig)) continue;
+      if (sig !== "_") seen.add(sig);
+      list.push(c);
+    }
+    return list;
+  }, [dbPhoneCalls, lead?.callHistory]);
 
   const [activeTab, setActiveTab] = useState<
     "overview" | "calls" | "followups" | "messages" | "notes"
@@ -301,9 +361,9 @@ export default function LeadDetailPage() {
 
           {/* TAB 1: OVERVIEW */}
           {activeTab === "overview" && (() => {
-            const latestCall = lead.callHistory?.[0];
+            const latestCall = mergedCallHistory[0];
             const latestFormCall =
-              lead.callHistory?.find((c) => c.remarks && !String(c.remarks).includes("Auto-recorded from Office SIM")) ||
+              mergedCallHistory.find((c) => c.remarks && !String(c.remarks).includes("Auto-recorded from Office SIM")) ||
               latestCall;
             const displayQual =
               lead.qualification ||
@@ -392,7 +452,7 @@ export default function LeadDetailPage() {
                     </p>
                   )}
                   <p className="text-slate-500">
-                    Total call touchpoints logged: <strong className="text-slate-900">{lead.callCount} calls</strong>.
+                    Total call touchpoints logged: <strong className="text-slate-900">{mergedCallHistory.length} calls</strong>.
                   </p>
                 </div>
               </div>
@@ -420,13 +480,13 @@ export default function LeadDetailPage() {
                 </button>
               </div>
 
-              {!lead.callHistory || lead.callHistory.length === 0 ? (
+              {mergedCallHistory.length === 0 ? (
                 <div className="py-8 text-center text-slate-400 text-xs">
-                  No previous call records logged yet. Click "Call Now" to log the first call.
+                  No previous call records logged yet. Click &quot;Call Now&quot; to log the first call.
                 </div>
               ) : (
                 <div className="space-y-3">
-                  {lead.callHistory.map((call) => (
+                  {mergedCallHistory.map((call) => (
                     <div
                       key={call.id}
                       className="p-4 rounded-xl bg-slate-50 border border-slate-100 space-y-2 text-xs"
