@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   Building2,
@@ -14,7 +14,8 @@ import {
   X,
 } from "lucide-react";
 import { useCRM } from "@/context/CRMContext";
-import { getProfileType } from "@/lib/leadCategory";
+import { cleanPhone10, getProfileType } from "@/lib/leadCategory";
+import { supabase } from "@/lib/supabase";
 import { Lead } from "@/types";
 
 type BucketKey =
@@ -24,16 +25,23 @@ type BucketKey =
   | "cand_not_interested"
   | null;
 
-function classifyInterest(lead: Lead): "interested" | "not_interested" | "other" {
+function classifyInterest(
+  lead: Lead,
+  phoneSpokenMap: Map<string, boolean>,
+  phoneHasAnyCallMap: Map<string, boolean>
+): "interested" | "not_interested" | "other" {
   const s = String(lead.status || "").toLowerCase();
   const note = String(lead.callHistory?.[0]?.remarks || lead.notes?.[0]?.content || "").toLowerCase();
   const outcome = String(lead.lastCallOutcome || lead.callHistory?.[0]?.outcome || "").toLowerCase();
   const mindset = String(lead.callHistory?.[0]?.mindset || "").toLowerCase();
 
-  // Check if all logged calls are 0s / Not Attended / Missed / No Form
+  const p10 = cleanPhone10(lead.phone);
   const calls = lead.callHistory || [];
-  const hasSpokenCall = calls.some((c) => (c.durationSeconds || 0) > 0);
-  const allUnanswered = calls.length > 0 && !hasSpokenCall;
+  const hasSpokenLocal = calls.some((c) => (c.durationSeconds || 0) > 0);
+  const hasSpokenDb = p10 ? phoneSpokenMap.get(p10) === true : false;
+  const hasAnyCallDb = p10 ? phoneHasAnyCallMap.get(p10) === true : false;
+  const hasSpoken = hasSpokenLocal || hasSpokenDb;
+  const allUnanswered = (calls.length > 0 || hasAnyCallDb) && !hasSpoken;
 
   if (
     s.includes("not interested") ||
@@ -48,25 +56,32 @@ function classifyInterest(lead: Lead): "interested" | "not_interested" | "other"
     return "not_interested";
   }
 
-  // Never mark unanswered / missed / no-form calls as Interested
+  // Never mark unanswered / not answered / missed / no-form calls as Interested
   if (
     allUnanswered ||
+    s.includes("not answered") ||
+    s.includes("not attended") ||
+    s.includes("missed") ||
+    s.includes("no form") ||
+    outcome.includes("not answered") ||
     outcome.includes("not attended") ||
     outcome.includes("missed") ||
+    mindset.includes("not answered") ||
     mindset.includes("no form") ||
-    note.includes("missed / ringing only")
+    note.includes("missed / ringing only") ||
+    note.includes("not answered")
   ) {
     return "other";
   }
 
+  // Require at least one spoken call (or explicit Shortlisted/Placed/Requirement Open) to count as Interested
   if (
-    s.includes("interested") ||
     s.includes("requirement open") ||
     s === "shortlisted" ||
     s === "placed" ||
-    mindset.includes("interested") ||
     mindset.includes("requirement open") ||
-    note.includes("requirement open")
+    note.includes("requirement open") ||
+    (hasSpoken && (s.includes("interested") || mindset.includes("interested")))
   ) {
     return "interested";
   }
@@ -78,6 +93,32 @@ export default function InterestTrackerPage() {
   const { leads } = useCRM();
   const [selectedBucket, setSelectedBucket] = useState<BucketKey>(null);
   const [search, setSearch] = useState("");
+  const [dbCalls, setDbCalls] = useState<any[]>([]);
+
+  useEffect(() => {
+    if (!supabase) return;
+    supabase
+      .from("jobz_calls")
+      .select("phone, duration_seconds")
+      .limit(1000)
+      .then(({ data }) => {
+        if (Array.isArray(data)) setDbCalls(data);
+      });
+  }, []);
+
+  const { phoneSpokenMap, phoneHasAnyCallMap } = useMemo(() => {
+    const spoken = new Map<string, boolean>();
+    const hasAny = new Map<string, boolean>();
+    for (const c of dbCalls) {
+      const p10 = cleanPhone10(c.phone);
+      if (!p10) continue;
+      hasAny.set(p10, true);
+      if ((c.duration_seconds || 0) > 0) {
+        spoken.set(p10, true);
+      }
+    }
+    return { phoneSpokenMap: spoken, phoneHasAnyCallMap: hasAny };
+  }, [dbCalls]);
 
   const buckets = useMemo(() => {
     const hrInterested: Lead[] = [];
@@ -87,7 +128,7 @@ export default function InterestTrackerPage() {
 
     for (const l of leads) {
       const pType = getProfileType(l);
-      const cls = classifyInterest(l);
+      const cls = classifyInterest(l, phoneSpokenMap, phoneHasAnyCallMap);
       if (pType === "recruiter") {
         if (cls === "interested") hrInterested.push(l);
         else if (cls === "not_interested") hrNotInterested.push(l);
@@ -98,7 +139,7 @@ export default function InterestTrackerPage() {
     }
 
     return { hrInterested, hrNotInterested, candInterested, candNotInterested };
-  }, [leads]);
+  }, [leads, phoneSpokenMap, phoneHasAnyCallMap]);
 
   const hrTotal = Math.max(1, buckets.hrInterested.length + buckets.hrNotInterested.length);
   const hrIntPct = Math.round((buckets.hrInterested.length / hrTotal) * 100);
