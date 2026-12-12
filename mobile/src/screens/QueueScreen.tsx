@@ -111,12 +111,39 @@ export const QueueScreen: React.FC<QueueScreenProps> = ({ onOpenCallModal, appMo
   // Filter and DEDUPLICATE leads by 10-digit phone number so no student appears twice, then sort
   const uniqueLeads = useMemo(() => {
     const q = search.toLowerCase().trim();
+    const todayStr = getISTDate();
     const filtered = leads.filter((l) => {
       // 0. Mode Filter: Admission vs Jobz
       if (appMode === "admission") {
         if (l.appMode === "jobz") return false;
       } else if (appMode === "jobz") {
         if (l.appMode === "admission") return false;
+      }
+
+      // 0b. Smart Queue Filter (when not searching):
+      // - Hide future follow-ups (e.g. 2 days later) until that exact date arrives
+      // - Hide already called / completed leads (Interested / Not Interested / Placed / Lost) unless a follow-up is due today or overdue
+      if (!q) {
+        const rawFu = String(l.nextFollowUpDate || "").trim();
+        const isValidFu = /^\d{4}-\d{2}-\d{2}$/.test(rawFu);
+        if (isValidFu && rawFu > todayStr) {
+          return false;
+        }
+        const hasDueFu = isValidFu && rawFu <= todayStr;
+        const st = String(l.status || "").toLowerCase();
+        const isCompletedStatus =
+          st === "interested" ||
+          st === "not interested" ||
+          st === "shortlisted" ||
+          st === "placed" ||
+          st === "lost" ||
+          st === "closed" ||
+          st === "requirement open" ||
+          st === "not hiring";
+
+        if (!hasDueFu && (isCompletedStatus || (l.callCount || 0) > 0)) {
+          return false;
+        }
       }
 
       // 1. Staff Filter
