@@ -124,11 +124,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
           icon: LayoutDashboard,
         },
         {
-          title: "Candidates Pool",
-          href: "/leads",
-          icon: Users2,
-        },
-        {
           title: "Job Deals Pipeline",
           href: "/pipeline",
           icon: GitBranch,

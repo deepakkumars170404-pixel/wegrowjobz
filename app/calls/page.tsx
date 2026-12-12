@@ -18,7 +18,9 @@ import {
   AlertTriangle,
   X,
   Sparkles,
+  Upload,
 } from "lucide-react";
+import { UniversalImportModal } from "@/components/leads/UniversalImportModal";
 import { useCRM } from "@/context/CRMContext";
 import { getISTDate } from "@/lib/ist";
 import { CallRecord, WEGROW_STAFF_MEMBERS } from "@/types";
@@ -61,6 +63,7 @@ export default function CallManagementPage() {
   const [ownerDateFilter, setOwnerDateFilter] = useState<string>(() => getLocalIsoDate(0));
   const [ownerSearch, setOwnerSearch] = useState<string>("");
   const [directDbCalls, setDirectDbCalls] = useState<any[]>([]);
+  const [isImportModalOpen, setIsImportModalOpen] = useState(false);
 
   // Direct fetch from Supabase jobz_calls table for real-time audit feed
   useEffect(() => {
@@ -438,6 +441,16 @@ export default function CallManagementPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {isSupervisor && (
+            <button
+              type="button"
+              onClick={() => setIsImportModalOpen(true)}
+              className="flex items-center gap-1.5 px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition-all shadow-xs active:scale-95 cursor-pointer"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              <span>Import Candidates</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={handleExportExcel}
@@ -1186,6 +1199,11 @@ export default function CallManagementPage() {
           </div>
         </div>
       )}
+
+      <UniversalImportModal
+        isOpen={isImportModalOpen}
+        onClose={() => setIsImportModalOpen(false)}
+      />
     </div>
   );
 }
