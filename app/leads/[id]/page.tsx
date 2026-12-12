@@ -300,69 +300,105 @@ export default function LeadDetailPage() {
           </div>
 
           {/* TAB 1: OVERVIEW */}
-          {activeTab === "overview" && (
+          {activeTab === "overview" && (() => {
+            const latestCall = lead.callHistory?.[0];
+            const latestFormCall =
+              lead.callHistory?.find((c) => c.remarks && !String(c.remarks).includes("Auto-recorded from Office SIM")) ||
+              latestCall;
+            const displayQual =
+              lead.qualification ||
+              lead.education ||
+              latestFormCall?.qualification ||
+              "—";
+            const displayRole =
+              latestFormCall?.courseInterested ||
+              lead.courseInterested ||
+              "—";
+            const displayCollege =
+              lead.collegeName ||
+              latestFormCall?.collegeName ||
+              "";
+            const displayFollowUp =
+              lead.nextFollowUpDate && lead.nextFollowUpDate !== "-"
+                ? `${lead.nextFollowUpDate}${lead.nextFollowUpTime && lead.nextFollowUpTime !== "-" ? ` at ${lead.nextFollowUpTime}` : ""}`
+                : "Not Scheduled";
+            const displayOutcome =
+              latestFormCall?.mindset ||
+              latestFormCall?.outcome ||
+              lead.lastCallOutcome ||
+              lead.status ||
+              "No Call Yet";
+
+            return (
             <div className="bg-white rounded-2xl p-6 border border-slate-200/90 shadow-soft space-y-6">
               <div>
                 <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider mb-3">
-                  Student Enquiry Information
+                  Candidate / Company Form Information
                 </h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
                   <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-100">
-                    <span className="text-slate-400 block mb-0.5">Academic Qualification</span>
-                    <span className="font-semibold text-slate-800">
-                      {lead.education || "Bachelor of Technology / Graduate"}
-                    </span>
+                    <span className="text-slate-400 block mb-0.5">Qualification / Background</span>
+                    <span className="font-semibold text-slate-800">{displayQual}</span>
                   </div>
                   <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-100">
                     <span className="text-slate-400 block mb-0.5">Enquiry Date</span>
-                    <span className="font-semibold text-slate-800">{lead.enquiryDate}</span>
+                    <span className="font-semibold text-slate-800">{lead.enquiryDate || "—"}</span>
                   </div>
                   <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-100">
                     <span className="text-slate-400 block mb-0.5">Next Scheduled Follow-up</span>
-                    <span className="font-semibold text-[#142B52]">
-                      {lead.nextFollowUpDate} at {lead.nextFollowUpTime}
-                    </span>
+                    <span className="font-semibold text-[#142B52]">{displayFollowUp}</span>
                   </div>
                   <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-100">
-                    <span className="text-slate-400 block mb-0.5">Lead Assigned Telecaller</span>
-                    <span className="font-semibold text-slate-800">{lead.assignedCaller}</span>
+                    <span className="text-slate-400 block mb-0.5">Assigned Telecaller</span>
+                    <span className="font-semibold text-slate-800">{lead.assignedCaller || "—"}</span>
                   </div>
                 </div>
               </div>
 
               <div>
                 <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider mb-2">
-                  Target Program Details
+                  Role / Requirement Details
                 </h3>
                 <div className="bg-[#142B52]/5 rounded-xl p-4 border border-[#142B52]/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
                   <div>
-                    <p className="font-bold text-[#142B52] text-sm">{lead.courseInterested}</p>
-                    <p className="text-slate-500 mt-0.5">
-                      Classroom Lab Training • 100% Practical Capstone Projects • Placement Support
-                    </p>
+                    <p className="font-bold text-[#142B52] text-sm">{displayRole}</p>
+                    {displayCollege && (
+                      <p className="text-slate-600 mt-0.5 font-medium">
+                        College / Company: {displayCollege}
+                      </p>
+                    )}
                   </div>
                 </div>
               </div>
 
-              {/* Latest Call Summary */}
+              {/* Latest Call Form Summary */}
               <div>
                 <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider mb-2">
-                  Latest Call Outcome
+                  Latest Call &amp; Form Details
                 </h3>
-                <div className="bg-slate-50 p-4 rounded-xl border border-slate-100 text-xs">
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="font-semibold text-slate-700">
-                      Outcome: {lead.lastCallOutcome || "Interested"}
+                <div className="bg-slate-50 p-4 rounded-xl border border-slate-100 text-xs space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-slate-800">
+                      Status / Mindset: {displayOutcome}
                     </span>
-                    <span className="text-slate-400">{lead.lastCallDate || "Yesterday"}</span>
+                    <span className="text-slate-500">
+                      {latestFormCall?.callDate || lead.lastCallDate || "—"}
+                      {latestFormCall?.duration ? ` • ${latestFormCall.duration}` : ""}
+                    </span>
                   </div>
-                  <p className="text-slate-600 mt-1">
+                  {latestFormCall?.remarks && (
+                    <p className="text-slate-700 bg-white p-3 rounded-lg border border-slate-200/80 leading-relaxed">
+                      {latestFormCall.remarks}
+                    </p>
+                  )}
+                  <p className="text-slate-500">
                     Total call touchpoints logged: <strong className="text-slate-900">{lead.callCount} calls</strong>.
                   </p>
                 </div>
               </div>
             </div>
-          )}
+            );
+          })()}
 
           {/* TAB 2: CALL HISTORY */}
           {activeTab === "calls" && (

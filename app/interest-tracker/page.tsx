@@ -27,7 +27,13 @@ type BucketKey =
 function classifyInterest(lead: Lead): "interested" | "not_interested" | "other" {
   const s = String(lead.status || "").toLowerCase();
   const note = String(lead.callHistory?.[0]?.remarks || lead.notes?.[0]?.content || "").toLowerCase();
-  const p = String(lead.priority || "").toLowerCase();
+  const outcome = String(lead.lastCallOutcome || lead.callHistory?.[0]?.outcome || "").toLowerCase();
+  const mindset = String(lead.callHistory?.[0]?.mindset || "").toLowerCase();
+
+  // Check if all logged calls are 0s / Not Attended / Missed / No Form
+  const calls = lead.callHistory || [];
+  const hasSpokenCall = calls.some((c) => (c.durationSeconds || 0) > 0);
+  const allUnanswered = calls.length > 0 && !hasSpokenCall;
 
   if (
     s.includes("not interested") ||
@@ -35,9 +41,22 @@ function classifyInterest(lead: Lead): "interested" | "not_interested" | "other"
     s === "lost" ||
     s === "rejected" ||
     note.includes("not interested") ||
-    note.includes("not hiring")
+    note.includes("not hiring") ||
+    mindset.includes("not interested") ||
+    mindset.includes("not hiring")
   ) {
     return "not_interested";
+  }
+
+  // Never mark unanswered / missed / no-form calls as Interested
+  if (
+    allUnanswered ||
+    outcome.includes("not attended") ||
+    outcome.includes("missed") ||
+    mindset.includes("no form") ||
+    note.includes("missed / ringing only")
+  ) {
+    return "other";
   }
 
   if (
@@ -45,8 +64,8 @@ function classifyInterest(lead: Lead): "interested" | "not_interested" | "other"
     s.includes("requirement open") ||
     s === "shortlisted" ||
     s === "placed" ||
-    p === "hot" ||
-    p === "warm" ||
+    mindset.includes("interested") ||
+    mindset.includes("requirement open") ||
     note.includes("requirement open")
   ) {
     return "interested";
