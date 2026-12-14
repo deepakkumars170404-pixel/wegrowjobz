@@ -71,6 +71,7 @@ export const PowerBIOwnerDashboard: React.FC = () => {
   const [calls, setCalls] = useState<CallRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedMonth, setSelectedMonth] = useState<string>(() => getCurrentMonthKey());
+  const [selectedStaff, setSelectedStaff] = useState<"All Staff" | "Muthumeena" | "Divya">("All Staff");
 
   const fetchCalls = async () => {
     if (!supabase) {
@@ -94,10 +95,12 @@ export const PowerBIOwnerDashboard: React.FC = () => {
     fetchCalls();
   }, []);
 
-  const muthuLeads = useMemo(
-    () => leads.filter((l) => (l.assignedCaller || "").toLowerCase().includes("muthumeena")),
-    [leads]
-  );
+  const muthuLeads = useMemo(() => {
+    if (selectedStaff === "All Staff") {
+      return leads.filter((l) => /muthumeena|divya/i.test(l.assignedCaller || ""));
+    }
+    return leads.filter((l) => (l.assignedCaller || "").toLowerCase().includes(selectedStaff.toLowerCase()));
+  }, [leads, selectedStaff]);
 
   const muthuCalls = useMemo(() => {
     const sorted = [...calls].sort((a, b) => {
@@ -112,7 +115,12 @@ export const PowerBIOwnerDashboard: React.FC = () => {
     for (const r of sorted) {
       const p = norm10(r.phone);
       if (!p || isOfficeInternalNumber(p)) continue;
-      if (!isMuthumeena(r)) continue;
+      const rawStaff = r.caller_name || r.staff || r.telecaller_name || "";
+      if (selectedStaff === "All Staff") {
+        if (!/muthumeena|divya/i.test(rawStaff)) continue;
+      } else {
+        if (!rawStaff.toLowerCase().includes(selectedStaff.toLowerCase())) continue;
+      }
 
       const idKey = r.id || `${p}_${r.call_date}_${r.call_time}_${r.duration_seconds || 0}`;
       const cleanTime = String(r.call_time || r.from_time || "").replace(/[^0-9a-zA-Z]/g, "").toLowerCase();
@@ -125,7 +133,7 @@ export const PowerBIOwnerDashboard: React.FC = () => {
       }
     }
     return out;
-  }, [calls]);
+  }, [calls, selectedStaff]);
 
   const deptSplit = useMemo(() => {
     let jobz = 0;
@@ -214,14 +222,28 @@ export const PowerBIOwnerDashboard: React.FC = () => {
             <BarChart3 className="w-5 h-5" />
           </div>
           <div>
-            <h2 className="text-base font-bold text-slate-900">Muthumeena • Executive Analytics</h2>
+            <h2 className="text-base font-bold text-slate-900">{selectedStaff} • Executive Analytics</h2>
             <p className="text-[11px] text-slate-500">
               {formatMonthLabel(selectedMonth)} • Fresh monthly tracking (Office numbers excluded)
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
+            {(["All Staff", "Muthumeena", "Divya"] as const).map((st) => (
+              <button
+                key={st}
+                type="button"
+                onClick={() => setSelectedStaff(st)}
+                className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  selectedStaff === st ? "bg-indigo-600 text-white shadow-xs" : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                {st}
+              </button>
+            ))}
+          </div>
           <select
             value={selectedMonth}
             onChange={(e) => setSelectedMonth(e.target.value)}
@@ -247,7 +269,7 @@ export const PowerBIOwnerDashboard: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* Donut 1: Lead Category Split */}
         <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
-          <h3 className="text-sm font-bold text-slate-900 mb-5">Muthumeena — Lead Category Split</h3>
+          <h3 className="text-sm font-bold text-slate-900 mb-5">{selectedStaff} — Lead Category Split</h3>
           <div className="flex items-center justify-around gap-6">
             <div
               className="w-36 h-36 rounded-full relative flex items-center justify-center shrink-0"
@@ -286,7 +308,7 @@ export const PowerBIOwnerDashboard: React.FC = () => {
 
         {/* Donut 2: Call Outcome Split */}
         <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
-          <h3 className="text-sm font-bold text-slate-900 mb-5">Muthumeena — Call Outcome Split</h3>
+          <h3 className="text-sm font-bold text-slate-900 mb-5">{selectedStaff} — Call Outcome Split</h3>
           <div className="flex items-center justify-around gap-6">
             <div
               className="w-36 h-36 rounded-full relative flex items-center justify-center shrink-0"
@@ -326,7 +348,7 @@ export const PowerBIOwnerDashboard: React.FC = () => {
       <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
         <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
           <div>
-            <h3 className="text-sm font-bold text-slate-900">Muthumeena — Day-Wise Split</h3>
+            <h3 className="text-sm font-bold text-slate-900">{selectedStaff} — Day-Wise Split</h3>
             <p className="text-[11px] text-slate-500">Daily call counts, attended rate & talk time</p>
           </div>
           <span className="text-xs font-semibold text-slate-500">{dayWiseSplit.length} Days</span>
