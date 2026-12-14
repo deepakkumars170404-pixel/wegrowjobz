@@ -340,7 +340,7 @@ export default function LeadDetailPage() {
           <div className="bg-white rounded-2xl p-1.5 border border-slate-200/90 shadow-soft flex flex-wrap gap-1">
             {[
               { id: "overview", label: "Overview" },
-              { id: "calls", label: `Call History (${lead.callHistory?.length || 0})` },
+              { id: "calls", label: `Call History (${mergedCallHistory.length})` },
               { id: "followups", label: "Follow-ups" },
               { id: "messages", label: "WhatsApp Messages" },
               { id: "notes", label: `Internal Notes (${lead.notes?.length || 0})` },
@@ -789,7 +789,7 @@ export default function LeadDetailPage() {
                 <div className="grid grid-cols-2 gap-2 text-center">
                   <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-100">
                     <span className="text-base font-bold text-slate-900 block font-mono">
-                      {lead.callHistory?.length || 2}
+                      {mergedCallHistory.length}
                     </span>
                     <span className="text-[10px] text-slate-400">Calls Logged</span>
                   </div>

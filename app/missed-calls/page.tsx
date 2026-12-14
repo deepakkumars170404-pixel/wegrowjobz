@@ -26,6 +26,10 @@ interface CallRow {
   duration_seconds: number;
   call_type?: string;
   notes?: string;
+  remarks?: string;
+  call_date?: string;
+  call_time?: string;
+  from_time?: string;
   created_at: string;
 }
 
@@ -151,8 +155,21 @@ export default function MissedCallsPage() {
       return clean.map((r) => ({ ...r, attempts: 1, normPhone: normalizePhone10(r.phone) }));
     }
 
-    const map = new Map<string, CallRow & { attempts: number; normPhone: string }>();
+    // Deduplicate same-call rows (auto-recorded + manual save) before counting attempts
+    const uniqueCallSigs = new Set<string>();
+    const dedupedRaw: CallRow[] = [];
     for (const r of clean) {
+      const p = normalizePhone10(r.phone);
+      const t = String(r.call_time || r.from_time || "").replace(/[^0-9a-zA-Z]/g, "").toLowerCase();
+      const d = (r.call_date || formatLocalDate(r.created_at)).trim();
+      const sig = t ? `${p}_${d}_${t}` : "";
+      if (sig && uniqueCallSigs.has(sig)) continue;
+      if (sig) uniqueCallSigs.add(sig);
+      dedupedRaw.push(r);
+    }
+
+    const map = new Map<string, CallRow & { attempts: number; normPhone: string }>();
+    for (const r of dedupedRaw) {
       const p = normalizePhone10(r.phone);
       const existing = map.get(p);
       if (existing) {
