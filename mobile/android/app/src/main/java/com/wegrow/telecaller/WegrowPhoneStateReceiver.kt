@@ -40,24 +40,7 @@ class WegrowPhoneStateReceiver : BroadcastReceiver() {
         var lastProcessedTimestamp = 0L
         @Volatile
         var activeOverlayView: View? = null
-        @Volatile
-        var callerInfoOverlayView: View? = null
         private const val CALLER_INFO_NOTIF_ID = 9006
-
-        fun dismissCallerInfoOverlay(context: Context) {
-            Handler(Looper.getMainLooper()).post {
-                try {
-                    val v = callerInfoOverlayView
-                    if (v != null) {
-                        val wm = context.applicationContext.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
-                        wm?.removeView(v)
-                        callerInfoOverlayView = null
-                    }
-                } catch (_: Exception) {
-                    callerInfoOverlayView = null
-                }
-            }
-        }
 
         fun fetchAndShowCallerInfoOverlay(context: Context, rawPhone: String?, isIncoming: Boolean) {
             val digits = (rawPhone ?: "").replace(Regex("\\D"), "")
@@ -86,40 +69,37 @@ class WegrowPhoneStateReceiver : BroadcastReceiver() {
                     val profileType = obj.optString("profileType", "Candidate")
                     val status = obj.optString("status", "New")
                     val role = obj.optString("role", "")
-                    val lastCallDate = obj.optString("lastCallDate", "")
                     val remarks = obj.optString("remarks", "")
 
                     val badge = if (profileType.contains("Company", true)) "🏢 Company / HR" else "👤 Candidate"
                     val dirLabel = if (isIncoming) "📲 Incoming Call" else "📞 Calling"
 
-                    // Post a safe standard notification (no WindowManager overlay during live call to avoid OS/SystemUI crashes)
-                    try {
-                        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && nm.getNotificationChannel(POPUP_CHANNEL_ID) == null) {
-                            val ch = NotificationChannel(
-                                POPUP_CHANNEL_ID,
-                                "Candidate Call Registration",
-                                NotificationManager.IMPORTANCE_HIGH
-                            )
-                            nm.createNotificationChannel(ch)
-                        }
-                        val summary = buildString {
-                            append("$badge • Status: $status")
-                            if (role.isNotEmpty()) append(" • Role: $role")
-                        }
-                        val notif = NotificationCompat.Builder(context, POPUP_CHANNEL_ID)
-                            .setSmallIcon(R.mipmap.ic_launcher)
-                            .setContentTitle("$dirLabel: $name ($phone10)")
-                            .setContentText(summary)
-                            .setStyle(NotificationCompat.BigTextStyle().bigText(
-                                if (remarks.isNotEmpty()) "$summary\nNote: $remarks" else summary
-                            ))
-                            .setPriority(NotificationCompat.PRIORITY_HIGH)
-                            .setCategory(NotificationCompat.CATEGORY_STATUS)
-                            .setAutoCancel(true)
-                            .build()
-                        nm.notify(CALLER_INFO_NOTIF_ID, notif)
-                    } catch (_: Exception) {}
+                    // Safe Android Heads-up Notification (no SystemUI overlay crash)
+                    val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        val ch = NotificationChannel(
+                            POPUP_CHANNEL_ID,
+                            "Candidate Call Registration",
+                            NotificationManager.IMPORTANCE_HIGH
+                        )
+                        nm.createNotificationChannel(ch)
+                    }
+                    val summary = buildString {
+                        append("$badge • Status: $status")
+                        if (role.isNotEmpty()) append(" • Role: $role")
+                    }
+                    val notif = NotificationCompat.Builder(context, POPUP_CHANNEL_ID)
+                        .setSmallIcon(R.mipmap.ic_launcher)
+                        .setContentTitle("$dirLabel: $name ($phone10)")
+                        .setContentText(summary)
+                        .setStyle(NotificationCompat.BigTextStyle().bigText(
+                            if (remarks.isNotEmpty()) "$summary\nNote: $remarks" else summary
+                        ))
+                        .setPriority(NotificationCompat.PRIORITY_MAX)
+                        .setCategory(NotificationCompat.CATEGORY_CALL)
+                        .setAutoCancel(true)
+                        .build()
+                    nm.notify(CALLER_INFO_NOTIF_ID, notif)
                 } catch (e: Exception) {
                     Log.w(TAG, "fetchAndShowCallerInfoOverlay error: ${e.message}")
                 }
@@ -519,7 +499,6 @@ class WegrowPhoneStateReceiver : BroadcastReceiver() {
                 fetchAndShowCallerInfoOverlay(context, num, false)
             }
         } else if (stateStr == TelephonyManager.EXTRA_STATE_IDLE) {
-            dismissCallerInfoOverlay(context)
             Handler(Looper.getMainLooper()).postDelayed({ checkAndNotifyOfficeCall(context) }, 900)
             Handler(Looper.getMainLooper()).postDelayed({ checkAndNotifyOfficeCall(context) }, 2200)
         }
