@@ -90,11 +90,11 @@ export default function LeadsPage() {
   const [selectedPriority, setSelectedPriority] = useState("All");
   const [sortBy, setSortBy] = useState<"upcoming" | "newest" | "oldest">("newest");
 
-  // Combined active staff list (Muthumeena + any newly added staff; exclude Divya, Vijay, Gopinath, Thavabalan)
+  // Combined active staff list (Muthumeena, Divya + any newly added staff; exclude Vijay, Gopinath, Thavabalan)
   const allStaffList = useMemo(() => {
-    const set = new Set<string>(["Muthumeena"]);
+    const set = new Set<string>(["Muthumeena", "Divya"]);
     telecallers.forEach((t) => {
-      if (t.name && !/divya|vijay|gopinath|thavabalan/i.test(t.name)) {
+      if (t.name && !/vijay|gopinath|thavabalan/i.test(t.name)) {
         set.add(t.name);
       }
     });

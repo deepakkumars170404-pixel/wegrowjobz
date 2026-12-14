@@ -216,8 +216,8 @@ export default function TeamPerformancePage() {
     setIsReassignModalOpen(false);
   };
 
-  // Show Muthumeena + any newly added future staff (exclude Divya, Vijay, Gopinath, Thavabalan)
-  const visibleCallers = telecallers.filter((c) => !/divya|vijay|gopinath|thavabalan/i.test(c.name));
+  // Show Muthumeena, Divya + any newly added future staff (exclude Vijay, Gopinath, Thavabalan)
+  const visibleCallers = telecallers.filter((c) => !/vijay|gopinath|thavabalan/i.test(c.name));
 
   // Sorted by rank or admissions
   const sortedCallers = [...visibleCallers].sort((a, b) => a.rank - b.rank);
