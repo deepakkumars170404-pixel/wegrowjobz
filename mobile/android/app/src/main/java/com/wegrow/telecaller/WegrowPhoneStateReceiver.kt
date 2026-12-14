@@ -92,10 +92,10 @@ class WegrowPhoneStateReceiver : BroadcastReceiver() {
                     val badge = if (profileType.contains("Company", true)) "🏢 Company / HR" else "👤 Candidate"
                     val dirLabel = if (isIncoming) "📲 Incoming Call" else "📞 Calling"
 
-                    // Always post heads-up notification fallback
+                    // Post a safe standard notification (no WindowManager overlay during live call to avoid OS/SystemUI crashes)
                     try {
                         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && nm.getNotificationChannel(POPUP_CHANNEL_ID) == null) {
                             val ch = NotificationChannel(
                                 POPUP_CHANNEL_ID,
                                 "Candidate Call Registration",
@@ -114,113 +114,12 @@ class WegrowPhoneStateReceiver : BroadcastReceiver() {
                             .setStyle(NotificationCompat.BigTextStyle().bigText(
                                 if (remarks.isNotEmpty()) "$summary\nNote: $remarks" else summary
                             ))
-                            .setPriority(NotificationCompat.PRIORITY_MAX)
-                            .setCategory(NotificationCompat.CATEGORY_CALL)
+                            .setPriority(NotificationCompat.PRIORITY_HIGH)
+                            .setCategory(NotificationCompat.CATEGORY_STATUS)
                             .setAutoCancel(true)
                             .build()
                         nm.notify(CALLER_INFO_NOTIF_ID, notif)
                     } catch (_: Exception) {}
-
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(context)) {
-                        return@Thread
-                    }
-
-                    Handler(Looper.getMainLooper()).post {
-                        try {
-                            val appCtx = context.applicationContext
-                            val wm = appCtx.getSystemService(Context.WINDOW_SERVICE) as? WindowManager ?: return@post
-                            try {
-                                callerInfoOverlayView?.let { wm.removeView(it) }
-                            } catch (_: Exception) {}
-                            callerInfoOverlayView = null
-
-                            val layoutType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-                            } else {
-                                @Suppress("DEPRECATION")
-                                WindowManager.LayoutParams.TYPE_PHONE
-                            }
-                            val params = WindowManager.LayoutParams(
-                                WindowManager.LayoutParams.MATCH_PARENT,
-                                WindowManager.LayoutParams.WRAP_CONTENT,
-                                layoutType,
-                                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED,
-                                PixelFormat.TRANSLUCENT
-                            ).apply {
-                                gravity = Gravity.TOP
-                                y = (36 * appCtx.resources.displayMetrics.density).toInt()
-                            }
-
-                            val density = appCtx.resources.displayMetrics.density
-                            fun dp(v: Int): Int = (v * density).toInt()
-
-                            val card = LinearLayout(appCtx).apply {
-                                orientation = LinearLayout.VERTICAL
-                                setPadding(dp(16), dp(14), dp(16), dp(14))
-                                background = GradientDrawable().apply {
-                                    setColor(Color.parseColor("#0F172A"))
-                                    cornerRadius = dp(16).toFloat()
-                                    setStroke(dp(2), Color.parseColor("#38BDF8"))
-                                }
-                            }
-
-                            val topRow = LinearLayout(appCtx).apply {
-                                orientation = LinearLayout.HORIZONTAL
-                                gravity = Gravity.CENTER_VERTICAL
-                            }
-                            val headerTv = TextView(appCtx).apply {
-                                text = "$dirLabel • $badge"
-                                textSize = 11f
-                                setTextColor(Color.parseColor("#38BDF8"))
-                                setTypeface(null, android.graphics.Typeface.BOLD)
-                                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                            }
-                            val closeBtn = TextView(appCtx).apply {
-                                text = "✕"
-                                textSize = 15f
-                                setTextColor(Color.parseColor("#94A3B8"))
-                                setPadding(dp(8), dp(2), dp(4), dp(2))
-                                setOnClickListener { dismissCallerInfoOverlay(appCtx) }
-                            }
-                            topRow.addView(headerTv)
-                            topRow.addView(closeBtn)
-
-                            val nameTv = TextView(appCtx).apply {
-                                text = "$name ($phone10)"
-                                textSize = 16f
-                                setTextColor(Color.WHITE)
-                                setTypeface(null, android.graphics.Typeface.BOLD)
-                                setPadding(0, dp(4), 0, dp(4))
-                            }
-
-                            val detailLines = buildString {
-                                append("Status: $status")
-                                if (role.isNotEmpty()) append("\nRole: $role")
-                                if (lastCallDate.isNotEmpty()) append(" • Last: $lastCallDate")
-                                if (remarks.isNotEmpty()) append("\nNote: ${remarks.take(120)}")
-                            }
-                            val detailsTv = TextView(appCtx).apply {
-                                text = detailLines
-                                textSize = 13f
-                                setTextColor(Color.parseColor("#E2E8F0"))
-                                setLineSpacing(dp(2).toFloat(), 1f)
-                            }
-
-                            card.addView(topRow)
-                            card.addView(nameTv)
-                            card.addView(detailsTv)
-
-                            val wrapper = LinearLayout(appCtx).apply {
-                                orientation = LinearLayout.VERTICAL
-                                setPadding(dp(12), dp(4), dp(12), dp(4))
-                                addView(card)
-                            }
-                            wm.addView(wrapper, params)
-                            callerInfoOverlayView = wrapper
-                        } catch (e: Exception) {
-                            Log.w(TAG, "Caller info overlay error: ${e.message}")
-                        }
-                    }
                 } catch (e: Exception) {
                     Log.w(TAG, "fetchAndShowCallerInfoOverlay error: ${e.message}")
                 }
