@@ -121,8 +121,9 @@ export const QueueScreen: React.FC<QueueScreenProps> = ({ onOpenCallModal, appMo
       }
 
       // 0b. Smart Queue Filter (when not searching):
-      // - Hide future follow-ups (e.g. 2 days later) until that exact date arrives
-      // - Hide already called / completed leads (Interested / Not Interested / Placed / Lost) unless a follow-up is due today or overdue
+      // - Keep ONLY uncalled leads, Not Answered (0s) leads, and due Follow-ups (nextFollowUpDate <= today)
+      // - Hide future follow-ups (nextFollowUpDate > today)
+      // - Hide already spoken / completed leads (Interested, Not Interested, etc.)
       if (!q) {
         const rawFu = String(l.nextFollowUpDate || "").trim();
         const isValidFu = /^\d{4}-\d{2}-\d{2}$/.test(rawFu);
@@ -131,6 +132,17 @@ export const QueueScreen: React.FC<QueueScreenProps> = ({ onOpenCallModal, appMo
         }
         const hasDueFu = isValidFu && rawFu <= todayStr;
         const st = String(l.status || "").toLowerCase();
+        const lastOut = String(l.lastCallOutcome || "").toLowerCase();
+        const hasSpokenCall =
+          Array.isArray(l.callHistory) && l.callHistory.some((c) => (c.durationSeconds || 0) > 0);
+        const isNotAnswered =
+          st.includes("not answered") ||
+          st.includes("not attended") ||
+          st.includes("missed") ||
+          lastOut.includes("not answered") ||
+          lastOut.includes("not attended") ||
+          lastOut.includes("missed");
+
         const isCompletedStatus =
           st === "interested" ||
           st === "not interested" ||
@@ -141,7 +153,12 @@ export const QueueScreen: React.FC<QueueScreenProps> = ({ onOpenCallModal, appMo
           st === "requirement open" ||
           st === "not hiring";
 
-        if (!hasDueFu && (isCompletedStatus || (l.callCount || 0) > 0)) {
+        // If already spoken or completed, hide from Queue (unless explicitly scheduled as Follow-up due today/earlier)
+        if ((hasSpokenCall || isCompletedStatus) && !(hasDueFu && st === "follow-up")) {
+          return false;
+        }
+        // If called before with no spoken duration and NOT marked Not Answered, keep only if uncalled or Not Answered or Follow-up due
+        if (!isNotAnswered && (l.callCount || 0) > 0 && !hasDueFu) {
           return false;
         }
       }
