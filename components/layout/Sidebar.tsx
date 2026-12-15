@@ -106,11 +106,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
           icon: Building2,
         },
         {
-          title: "Job Matcher",
-          href: "/job-matcher",
-          icon: Sparkles,
-        },
-        {
           title: "Call History & Logs",
           href: "/calls",
           icon: PhoneCall,
@@ -137,11 +132,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
           title: "Tie-Ups & Interest",
           href: "/interest-tracker",
           icon: Building2,
-        },
-        {
-          title: "Job Matcher",
-          href: "/job-matcher",
-          icon: Sparkles,
         },
         {
           title: "Call History & Logs",
