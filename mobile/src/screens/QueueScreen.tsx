@@ -76,6 +76,10 @@ export const QueueScreen: React.FC<QueueScreenProps> = ({ onOpenCallModal, appMo
 
   useEffect(() => {
     loadQueue();
+    const timer = setInterval(() => {
+      loadQueue();
+    }, 10000);
+    return () => clearInterval(timer);
   }, [loadQueue, appMode]);
 
   const onRefresh = () => {
