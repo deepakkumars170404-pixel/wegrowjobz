@@ -289,6 +289,15 @@ export const CallModal: React.FC<CallModalProps> = ({
     const cleanDigits = (phoneNumber || lead.phone || "").replace(/\D/g, "");
     const finalPhone = cleanDigits.length > 10 ? cleanDigits.slice(-10) : cleanDigits;
 
+    const finalPreferredDomain = (() => {
+      const existing = preferredDomain.split(",").map((r) => r.trim()).filter(Boolean);
+      const pending = domainQuery.trim();
+      if (isJobz && pending && !existing.includes(pending)) {
+        return [...existing, pending].join(", ");
+      }
+      return preferredDomain;
+    })();
+
     const record: CallRecord = {
       id: editingCall?.id || `CR-${Date.now()}`,
       leadId: lead.id,
@@ -304,8 +313,8 @@ export const CallModal: React.FC<CallModalProps> = ({
       mindset: disposition,
       durationSeconds: durationSec,
       formattedDuration,
-      courseInterested: isJobz ? preferredDomain : courseInterested,
-      preferredDomain: isJobz ? preferredDomain : undefined,
+      courseInterested: isJobz ? finalPreferredDomain : courseInterested,
+      preferredDomain: isJobz ? finalPreferredDomain : undefined,
       experienceYears: isJobz ? experienceYears : undefined,
       expectedSalary: isJobz ? expectedSalary : undefined,
       qualification,
@@ -518,6 +527,12 @@ export const CallModal: React.FC<CallModalProps> = ({
                         onChangeText={setJobLocation}
                       />
                     </View>
+                    <TextInput
+                      style={[styles.input, { marginBottom: 0, backgroundColor: "#FFFFFF" }]}
+                      placeholder="Expected Qualification (e.g. Any Degree, B.E, MBA)..."
+                      value={qualification}
+                      onChangeText={setQualification}
+                    />
                   </View>
                 )}
               </View>
@@ -651,63 +666,90 @@ export const CallModal: React.FC<CallModalProps> = ({
                 )}
 
                 {/* Autocomplete Search Input (Multi-select + Manual typing) */}
-                <TextInput
-                  style={styles.input}
-                  placeholder="Type or select multiple roles (e.g. Data Analyst, Full Stack)..."
-                  value={domainQuery}
-                  onChangeText={(text) => {
-                    setDomainQuery(text);
-                    setShowDomainSuggestions(true);
-                    if (!preferredDomain.includes(",")) {
-                      setPreferredDomain(text);
-                    }
-                  }}
-                  onSubmitEditing={() => {
-                    const typed = domainQuery.trim();
-                    if (typed) {
-                      const existing = preferredDomain.split(",").map((r) => r.trim()).filter(Boolean);
-                      if (!existing.includes(typed)) {
-                        setPreferredDomain([...existing, typed].join(", "));
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 6 }}>
+                  <TextInput
+                    style={[styles.input, { flex: 1, marginBottom: 0 }]}
+                    placeholder="Type or select multiple roles (e.g. Data Analyst, Full Stack)..."
+                    value={domainQuery}
+                    onChangeText={(text) => {
+                      setDomainQuery(text);
+                      setShowDomainSuggestions(true);
+                    }}
+                    onSubmitEditing={() => {
+                      const typed = domainQuery.trim();
+                      if (typed) {
+                        const existing = preferredDomain.split(",").map((r) => r.trim()).filter(Boolean);
+                        if (!existing.includes(typed)) {
+                          setPreferredDomain([...existing, typed].join(", "));
+                        }
+                        setDomainQuery("");
+                        setShowDomainSuggestions(false);
                       }
-                      setDomainQuery("");
-                      setShowDomainSuggestions(false);
-                    }
-                  }}
-                  onFocus={() => {
-                    setShowDomainSuggestions(true);
-                    setShowCollegeSuggestions(false);
-                  }}
-                  onBlur={() => {
-                    setTimeout(() => setShowDomainSuggestions(false), 180);
-                  }}
-                />
+                    }}
+                    onFocus={() => {
+                      setShowDomainSuggestions(true);
+                      setShowCollegeSuggestions(false);
+                    }}
+                    onBlur={() => {
+                      setTimeout(() => setShowDomainSuggestions(false), 180);
+                    }}
+                  />
+                  {Boolean(domainQuery.trim()) && (
+                    <TouchableOpacity
+                      style={{
+                        backgroundColor: "#2563EB",
+                        paddingHorizontal: 12,
+                        paddingVertical: 10,
+                        borderRadius: 10,
+                      }}
+                      onPress={() => {
+                        const typed = domainQuery.trim();
+                        if (typed) {
+                          const existing = preferredDomain.split(",").map((r) => r.trim()).filter(Boolean);
+                          if (!existing.includes(typed)) {
+                            setPreferredDomain([...existing, typed].join(", "));
+                          }
+                          setDomainQuery("");
+                          setShowDomainSuggestions(false);
+                        }
+                      }}
+                    >
+                      <Text style={{ color: "#FFFFFF", fontSize: 12, fontWeight: "700" }}>+ Add</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
 
                 {showDomainSuggestions && filteredDomains.length > 0 && (
                   <View style={styles.suggestionsBox}>
-                    <Text style={styles.suggestionsHeader}>Select Matched Role ({filteredDomains.length}):</Text>
+                    <Text style={styles.suggestionsHeader}>Select Multiple Roles ({filteredDomains.length}):</Text>
                     <ScrollView
                       style={{ maxHeight: 190 }}
                       nestedScrollEnabled={true}
                       keyboardShouldPersistTaps="handled"
                     >
-                      {filteredDomains.map((domain) => (
-                        <TouchableOpacity
-                          key={domain}
-                          style={styles.suggestionItem}
-                          onPress={() => {
-                            const existing = preferredDomain.split(",").map((r) => r.trim()).filter(Boolean);
-                            if (existing.includes(domain)) {
-                              setPreferredDomain(existing.filter((r) => r !== domain).join(", "));
-                            } else {
-                              setPreferredDomain([...existing, domain].join(", "));
-                            }
-                            setDomainQuery("");
-                          }}
-                        >
-                          <Briefcase size={13} color="#2563EB" />
-                          <Text style={styles.suggestionText}>{domain}</Text>
-                        </TouchableOpacity>
-                      ))}
+                      {filteredDomains.map((domain) => {
+                        const isSelected = preferredDomain.split(",").map((r) => r.trim()).includes(domain);
+                        return (
+                          <TouchableOpacity
+                            key={domain}
+                            style={[styles.suggestionItem, isSelected && { backgroundColor: "#EFF6FF" }]}
+                            onPress={() => {
+                              const existing = preferredDomain.split(",").map((r) => r.trim()).filter(Boolean);
+                              if (existing.includes(domain)) {
+                                setPreferredDomain(existing.filter((r) => r !== domain).join(", "));
+                              } else {
+                                setPreferredDomain([...existing, domain].join(", "));
+                              }
+                              setDomainQuery("");
+                            }}
+                          >
+                            <Briefcase size={13} color={isSelected ? "#1D4ED8" : "#2563EB"} />
+                            <Text style={[styles.suggestionText, isSelected && { fontWeight: "800", color: "#1D4ED8" }]}>
+                              {isSelected ? `✓ ${domain}` : domain}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
                     </ScrollView>
                   </View>
                 )}

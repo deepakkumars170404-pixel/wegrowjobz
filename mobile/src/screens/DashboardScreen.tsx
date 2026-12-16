@@ -32,6 +32,7 @@ import {
 import { THEME } from "../constants/theme";
 import { CallRecord, WEGROW_STAFF_MEMBERS } from "../types";
 import { ApiService } from "../services/api";
+import { supabaseMobile, isSupabaseReady } from "../services/supabase";
 import { TelephonyService } from "../services/telephony";
 import { StorageService } from "../services/storage";
 import { ExportService } from "../services/exportService";
@@ -216,6 +217,108 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({ onAddManualCal
 
   const handleWhatsApp = (phone: string, studentName: string, course?: string) => {
     TelephonyService.openWhatsAppChat(phone, studentName, course);
+  };
+
+  const handleToggleVacancyTick = async (item: CallRecord) => {
+    const rawRemarks = item.remarks || item.notes || "";
+    const curMindset = (item.mindset || item.disposition || "").toLowerCase();
+    const currentlyTicked =
+      rawRemarks.toLowerCase().includes("[vacancy tick]") || curMindset === "requirement open";
+    const nextTicked = !currentlyTicked;
+
+    const cleanedRemarks = rawRemarks
+      .replace(/\[Vacancy Tick\]/gi, "")
+      .replace(/\s*•\s*•\s*/g, " • ")
+      .replace(/^\s*•\s*|\s*•\s*$/g, "")
+      .trim();
+
+    const updatedRemarks = nextTicked
+      ? [
+          cleanedRemarks.includes("[HR / Company]") ? "" : "[HR / Company]",
+          "[Vacancy Tick]",
+          cleanedRemarks,
+        ]
+          .filter(Boolean)
+          .join(" • ")
+      : cleanedRemarks;
+
+    const nextMindset = nextTicked ? "Requirement Open" : "Interested";
+
+    setAllCalls((prev) =>
+      prev.map((c) =>
+        c.id === item.id
+          ? {
+              ...c,
+              mindset: nextMindset,
+              disposition: nextMindset,
+              remarks: updatedRemarks,
+              notes: updatedRemarks,
+            }
+          : c
+      )
+    );
+
+    if (isSupabaseReady() && supabaseMobile) {
+      try {
+        await supabaseMobile
+          .from("jobz_calls")
+          .update({ mindset: nextMindset, remarks: updatedRemarks })
+          .eq("id", item.id);
+
+        const p10 = String(item.phone || item.studentPhone || "").replace(/\D/g, "").slice(-10);
+        if (p10.length === 10) {
+          const { data: foundLeads } = await supabaseMobile
+            .from("jobz_leads")
+            .select("id, notes")
+            .ilike("phone", `%${p10}`)
+            .limit(1);
+
+          if (foundLeads && foundLeads.length > 0) {
+            const leadRow = foundLeads[0];
+            const prevNotes = String(leadRow.notes || "")
+              .replace(/\[Vacancy Tick\]/gi, "")
+              .replace(/\s*•\s*•\s*/g, " • ")
+              .replace(/^\s*•\s*|\s*•\s*$/g, "")
+              .trim();
+            const nextLeadNotes = nextTicked
+              ? [
+                  prevNotes.includes("[HR / Company]") ? "" : "[HR / Company]",
+                  "[Vacancy Tick]",
+                  prevNotes,
+                ]
+                  .filter(Boolean)
+                  .join(" • ")
+              : prevNotes;
+
+            await supabaseMobile
+              .from("jobz_leads")
+              .update({
+                status: nextTicked ? "Requirement Open" : "Interested",
+                stage: nextTicked ? "Requirement Open" : "Interested",
+                notes: nextLeadNotes,
+              })
+              .eq("id", leadRow.id);
+          } else if (nextTicked) {
+            await supabaseMobile.from("jobz_leads").insert([
+              {
+                id: `lead-vac-${Date.now()}`,
+                name: item.studentName || "Company / HR",
+                phone: p10,
+                course: item.courseInterested || item.preferredDomain || "Vacancy Open",
+                status: "Requirement Open",
+                stage: "Requirement Open",
+                assigned_to: item.callerName || "Staff",
+                qualification: item.qualification || "",
+                notes: updatedRemarks,
+                date: item.callDate || getISTDate(),
+              },
+            ]);
+          }
+        }
+      } catch (err) {
+        console.warn("Vacancy tick sync failed:", err);
+      }
+    }
   };
 
   // Top Executive KPI Calculations
@@ -454,6 +557,29 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({ onAddManualCal
               <Text style={[styles.actionCallText, { color: "#1D4ED8" }]}>✏️ Edit</Text>
             </TouchableOpacity>
           )}
+
+          {(() => {
+            const isVacTicked =
+              remarks.toLowerCase().includes("[vacancy tick]") ||
+              mindset.toLowerCase() === "requirement open";
+            return (
+              <TouchableOpacity
+                style={[
+                  styles.actionCallBtn,
+                  isVacTicked
+                    ? { backgroundColor: "#ECFDF5", borderWidth: 1, borderColor: "#10B981" }
+                    : { backgroundColor: "#F8FAFC", borderWidth: 1, borderColor: "#CBD5E1" },
+                ]}
+                onPress={() => handleToggleVacancyTick(item)}
+                activeOpacity={0.8}
+              >
+                <CheckCircle2 size={13} color={isVacTicked ? "#059669" : "#64748B"} strokeWidth={2.5} />
+                <Text style={[styles.actionCallText, { color: isVacTicked ? "#059669" : "#475569" }]}>
+                  {isVacTicked ? "Vacancy ✓" : "Vacancy"}
+                </Text>
+              </TouchableOpacity>
+            );
+          })()}
         </View>
       </View>
     );
