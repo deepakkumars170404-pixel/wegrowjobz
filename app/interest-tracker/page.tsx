@@ -28,12 +28,23 @@ type BucketKey =
 function classifyInterest(
   lead: Lead,
   phoneSpokenMap: Map<string, boolean>,
-  phoneHasAnyCallMap: Map<string, boolean>
+  phoneHasAnyCallMap: Map<string, boolean>,
+  formInfo?: { role?: string; remarks?: string; mindset?: string; callDate?: string }
 ): "interested" | "not_interested" | "other" {
   const s = String(lead.status || "").toLowerCase();
-  const note = String(lead.callHistory?.[0]?.remarks || lead.notes?.[0]?.content || "").toLowerCase();
+  const note = [
+    lead.callHistory?.[0]?.remarks,
+    lead.notes?.[0]?.content,
+    formInfo?.remarks,
+  ]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
   const outcome = String(lead.lastCallOutcome || lead.callHistory?.[0]?.outcome || "").toLowerCase();
-  const mindset = String(lead.callHistory?.[0]?.mindset || "").toLowerCase();
+  const mindset = [lead.callHistory?.[0]?.mindset, formInfo?.mindset]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
 
   const p10 = cleanPhone10(lead.phone);
   const calls = lead.callHistory || [];
@@ -173,7 +184,8 @@ export default function InterestTrackerPage() {
 
     for (const l of leads) {
       const pType = getProfileType(l);
-      const cls = classifyInterest(l, phoneSpokenMap, phoneHasAnyCallMap);
+      const p10 = cleanPhone10(l.phone);
+      const cls = classifyInterest(l, phoneSpokenMap, phoneHasAnyCallMap, p10 ? phoneFormMap.get(p10) : undefined);
       if (pType === "recruiter") {
         if (cls === "interested") hrInterested.push(l);
         else if (cls === "not_interested") hrNotInterested.push(l);
@@ -184,7 +196,7 @@ export default function InterestTrackerPage() {
     }
 
     return { hrInterested, hrNotInterested, candInterested, candNotInterested };
-  }, [leads, phoneSpokenMap, phoneHasAnyCallMap]);
+  }, [leads, phoneSpokenMap, phoneHasAnyCallMap, phoneFormMap]);
 
   const hrTotal = Math.max(1, buckets.hrInterested.length + buckets.hrNotInterested.length);
   const hrIntPct = Math.round((buckets.hrInterested.length / hrTotal) * 100);

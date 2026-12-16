@@ -21,6 +21,7 @@ import {
   Sparkles,
   LogOut,
   Building2,
+  Briefcase,
 } from "lucide-react";
 import { WeGrowLogo } from "@/components/shared/WeGrowLogo";
 import { useCRM } from "@/context/CRMContext";
@@ -111,6 +112,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
           icon: Building2,
         },
         {
+          title: "Vacancy Companies",
+          href: "/vacancy-companies",
+          icon: Briefcase,
+        },
+        {
           title: "Call History & Logs",
           href: "/calls",
           icon: PhoneCall,
@@ -137,6 +143,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
           title: "Tie-Ups & Interest",
           href: "/interest-tracker",
           icon: Building2,
+        },
+        {
+          title: "Vacancy Companies",
+          href: "/vacancy-companies",
+          icon: Briefcase,
         },
         {
           title: "Job Matcher",
@@ -196,6 +207,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
           title: "Companies & Tie-Ups",
           href: "/interest-tracker",
           icon: Building2,
+        },
+        {
+          title: "Vacancy Companies",
+          href: "/vacancy-companies",
+          icon: Briefcase,
         },
         {
           title: "My Call Logs",
