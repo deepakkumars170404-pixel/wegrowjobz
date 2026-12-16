@@ -26,7 +26,13 @@ import { StatusBadge } from "@/components/shared/StatusBadge";
 import { FollowUpTask, WEGROW_STAFF_MEMBERS } from "@/types";
 
 export default function FollowUpsPage() {
-  const { followUps, markFollowUpCompleted, rescheduleFollowUp } = useCRM();
+  const { followUps, markFollowUpCompleted, rescheduleFollowUp, currentUser, activeUserRole } = useCRM();
+
+  const isSupervisor =
+    activeUserRole === "Owner" ||
+    activeUserRole === "Owner / MD" ||
+    activeUserRole === "Admin" ||
+    activeUserRole.includes("Admin");
 
   const [activeTab, setActiveTab] = useState<
     "All" | "Today" | "Tomorrow" | "Overdue" | "Upcoming" | "Completed"
@@ -42,24 +48,30 @@ export default function FollowUpsPage() {
   const [newTime, setNewTime] = useState("11:00 AM");
   const [rescheduleRemarks, setRescheduleRemarks] = useState("");
 
+  const scopedFollowUps = useMemo(() => {
+    if (isSupervisor) return followUps;
+    const myName = (currentUser?.name || "Muthumeena").toLowerCase();
+    return followUps.filter((f) => (f.assignedCaller || "").toLowerCase().includes(myName));
+  }, [followUps, isSupervisor, currentUser?.name]);
+
   // Counts for tabs
-  const allCount = followUps.length;
-  const todayCount = followUps.filter((f) => f.status === "Today").length;
-  const tomorrowCount = followUps.filter((f) => f.status === "Tomorrow").length;
-  const overdueCount = followUps.filter((f) => f.status === "Overdue").length;
-  const upcomingCount = followUps.filter((f) => f.status === "Upcoming").length;
-  const completedCount = followUps.filter((f) => f.status === "Completed").length;
+  const allCount = scopedFollowUps.length;
+  const todayCount = scopedFollowUps.filter((f) => f.status === "Today").length;
+  const tomorrowCount = scopedFollowUps.filter((f) => f.status === "Tomorrow").length;
+  const overdueCount = scopedFollowUps.filter((f) => f.status === "Overdue").length;
+  const upcomingCount = scopedFollowUps.filter((f) => f.status === "Upcoming").length;
+  const completedCount = scopedFollowUps.filter((f) => f.status === "Completed").length;
 
   // Filter tasks by Tab, Staff, and Search Query
   const filteredTasks = useMemo(() => {
-    return followUps.filter((f) => {
+    return scopedFollowUps.filter((f) => {
       // 1. Tab Status Filter
       if (activeTab !== "All" && f.status !== activeTab) {
         return false;
       }
 
-      // 2. Staff Member Filter
-      if (selectedStaff !== "All") {
+      // 2. Staff Member Filter (for Supervisor; Telecallers are already strictly scoped)
+      if (isSupervisor && selectedStaff !== "All") {
         if (!f.assignedCaller || !f.assignedCaller.toLowerCase().includes(selectedStaff.toLowerCase())) {
           return false;
         }
@@ -223,35 +235,43 @@ export default function FollowUpsPage() {
               <User className="w-3.5 h-3.5" />
               <span>Staff:</span>
             </span>
-            <button
-              type="button"
-              onClick={() => setSelectedStaff("All")}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                selectedStaff === "All"
-                  ? "bg-[#142B52] text-white shadow-xs"
-                  : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-              }`}
-            >
-              All Staff ({allCount})
-            </button>
-            {WEGROW_STAFF_MEMBERS.map((staff) => {
-              const staffCount = followUps.filter((f) => (f.assignedCaller || "").toLowerCase().includes(staff.toLowerCase())).length;
-              const isSelected = selectedStaff === staff;
-              return (
+            {isSupervisor ? (
+              <>
                 <button
-                  key={staff}
                   type="button"
-                  onClick={() => setSelectedStaff(staff)}
+                  onClick={() => setSelectedStaff("All")}
                   className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                    isSelected
+                    selectedStaff === "All"
                       ? "bg-[#142B52] text-white shadow-xs"
                       : "bg-slate-100 text-slate-700 hover:bg-slate-200"
                   }`}
                 >
-                  {staff} ({staffCount})
+                  All Staff ({allCount})
                 </button>
-              );
-            })}
+                {WEGROW_STAFF_MEMBERS.map((staff) => {
+                  const staffCount = followUps.filter((f) => (f.assignedCaller || "").toLowerCase().includes(staff.toLowerCase())).length;
+                  const isSelected = selectedStaff === staff;
+                  return (
+                    <button
+                      key={staff}
+                      type="button"
+                      onClick={() => setSelectedStaff(staff)}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                        isSelected
+                          ? "bg-[#142B52] text-white shadow-xs"
+                          : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                      }`}
+                    >
+                      {staff} ({staffCount})
+                    </button>
+                  );
+                })}
+              </>
+            ) : (
+              <span className="px-3 py-1.5 rounded-xl text-xs font-bold bg-[#142B52] text-white">
+                {currentUser?.name || "My Follow-ups"} (My Tasks Only)
+              </span>
+            )}
           </div>
 
           {/* Sort By Controls */}

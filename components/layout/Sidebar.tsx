@@ -80,13 +80,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
   };
 
   // Badges calculation
-  const pendingFollowUpCount = followUps.filter(
-    (f) => f.status === "Today" || f.status === "Overdue" || (f.status as string) === "Pending"
-  ).length;
-
   const isOwner = activeUserRole === "Owner" || activeUserRole === "Owner / MD";
   const isAdmin = activeUserRole === "Admin";
   const isManagement = isOwner || isAdmin;
+
+  const pendingFollowUpCount = followUps.filter((f) => {
+    const isPending = f.status === "Today" || f.status === "Overdue" || (f.status as string) === "Pending";
+    if (!isPending) return false;
+    if (!isManagement && currentUser?.name) {
+      return (f.assignedCaller || "").toLowerCase().includes(currentUser.name.toLowerCase());
+    }
+    return true;
+  }).length;
 
   const navItems = isOwner
     ? [
