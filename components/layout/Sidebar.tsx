@@ -188,6 +188,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
           icon: GitBranch,
         },
         {
+          title: "Companies & Tie-Ups",
+          href: "/interest-tracker",
+          icon: Building2,
+        },
+        {
           title: "My Call Logs",
           href: "/calls",
           icon: PhoneCall,

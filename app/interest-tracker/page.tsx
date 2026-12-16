@@ -90,7 +90,12 @@ function classifyInterest(
 }
 
 export default function InterestTrackerPage() {
-  const { leads } = useCRM();
+  const { leads, activeUserRole } = useCRM();
+  const isManagement =
+    activeUserRole === "Owner" ||
+    activeUserRole === "Owner / MD" ||
+    activeUserRole === "Admin" ||
+    activeUserRole.includes("Admin");
   const [selectedBucket, setSelectedBucket] = useState<BucketKey>(null);
   const [search, setSearch] = useState("");
   const [dbCalls, setDbCalls] = useState<any[]>([]);
@@ -99,16 +104,18 @@ export default function InterestTrackerPage() {
     if (!supabase) return;
     supabase
       .from("jobz_calls")
-      .select("phone, duration_seconds")
+      .select("phone, duration_seconds, course_interested, remarks, mindset, call_date")
+      .order("created_at", { ascending: false })
       .limit(1000)
       .then(({ data }) => {
         if (Array.isArray(data)) setDbCalls(data);
       });
   }, []);
 
-  const { phoneSpokenMap, phoneHasAnyCallMap } = useMemo(() => {
+  const { phoneSpokenMap, phoneHasAnyCallMap, phoneFormMap } = useMemo(() => {
     const spoken = new Map<string, boolean>();
     const hasAny = new Map<string, boolean>();
+    const formMap = new Map<string, { role?: string; remarks?: string; mindset?: string; callDate?: string }>();
     for (const c of dbCalls) {
       const p10 = cleanPhone10(c.phone);
       if (!p10) continue;
@@ -116,8 +123,20 @@ export default function InterestTrackerPage() {
       if ((c.duration_seconds || 0) > 0) {
         spoken.set(p10, true);
       }
+      const hasRealForm = c.remarks && !String(c.remarks).includes("Auto-recorded from Office SIM");
+      if (!formMap.has(p10) || hasRealForm) {
+        const existing = formMap.get(p10);
+        if (!existing || hasRealForm) {
+          formMap.set(p10, {
+            role: c.course_interested || "",
+            remarks: hasRealForm ? c.remarks : "",
+            mindset: c.mindset || "",
+            callDate: c.call_date || "",
+          });
+        }
+      }
     }
-    return { phoneSpokenMap: spoken, phoneHasAnyCallMap: hasAny };
+    return { phoneSpokenMap: spoken, phoneHasAnyCallMap: hasAny, phoneFormMap: formMap };
   }, [dbCalls]);
 
   const buckets = useMemo(() => {
@@ -183,8 +202,8 @@ export default function InterestTrackerPage() {
         </div>
       </div>
 
-      {/* 2 Clean Power BI Donut Cards */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+      {/* 2 Clean Power BI Donut Cards (Telecaller sees Companies / HR only) */}
+      <div className={`grid grid-cols-1 ${isManagement ? "lg:grid-cols-2" : ""} gap-5`}>
         {/* Card 1: Companies / HR */}
         <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-5">
           <div className="flex items-center gap-2.5">
@@ -251,7 +270,8 @@ export default function InterestTrackerPage() {
           </div>
         </div>
 
-        {/* Card 2: Candidates */}
+        {/* Card 2: Candidates (Management only) */}
+        {isManagement && (
         <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-5">
           <div className="flex items-center gap-2.5">
             <div className="p-2 rounded-xl bg-blue-50 text-blue-600">
@@ -316,6 +336,7 @@ export default function InterestTrackerPage() {
             </div>
           </div>
         </div>
+        )}
       </div>
 
       {/* Drill-Down List (Only shown when user clicks a card) */}
@@ -357,6 +378,12 @@ export default function InterestTrackerPage() {
             <div className="divide-y divide-slate-100">
               {activeList.map((l) => {
                 const cleanPhone = (l.phone || "").replace(/\D/g, "").slice(-10);
+                const formInfo = phoneFormMap.get(cleanPhone);
+                const roleDisplay =
+                  (formInfo?.role && !/^(office sim call|general enquiry|job candidate)$/i.test(formInfo.role)
+                    ? formInfo.role
+                    : l.courseInterested) || "General";
+                const remarksDisplay = formInfo?.remarks || l.callHistory?.[0]?.remarks || "";
                 return (
                   <div key={l.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/70">
                     <div>
@@ -364,12 +391,12 @@ export default function InterestTrackerPage() {
                         <span className="text-sm font-bold text-slate-900">{l.studentName}</span>
                         <span className="text-xs font-mono text-slate-500">{l.phone}</span>
                         <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
-                          {l.status}
+                          {formInfo?.mindset || l.status}
                         </span>
                       </div>
-                      <p className="text-xs text-slate-500 mt-0.5">
-                        {l.courseInterested ? `Role: ${l.courseInterested}` : "General"}
-                        {l.callHistory?.[0]?.remarks ? ` • ${l.callHistory[0].remarks}` : ""}
+                      <p className="text-xs text-slate-600 mt-0.5">
+                        <strong>Vacancy / Role:</strong> {roleDisplay}
+                        {remarksDisplay ? ` • ${remarksDisplay}` : ""}
                       </p>
                     </div>
 

@@ -58,6 +58,7 @@ interface CRMContextType {
   telecallers: Telecaller[];
   users: AppUser[];
   currentUser: AppUser;
+  isAuthenticated: boolean;
   setCurrentUser: (user: AppUser) => void;
   loginAsUser: (userIdOrName: string, passwordAttempt: string) => {
     success: boolean;
@@ -210,6 +211,7 @@ export const CRMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return initialUsers;
   });
   const [currentUser, setCurrentUser] = useState<AppUser>(initialUsers[0]);
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
   const [activeUserRole, setActiveUserRole] = useState<string>("Owner");
 
   // Strict Role Lock: activeUserRole must always match the logged-in user's role
@@ -254,6 +256,7 @@ export const CRMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             if (found) {
               setCurrentUser(found);
               setActiveUserRole(found.role);
+              setIsAuthenticated(true);
             }
           }
         }
@@ -2629,6 +2632,7 @@ export const CRMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       setCurrentUser(updatedTarget);
       setActiveUserRole(updatedTarget.role);
+      setIsAuthenticated(true);
       const isMgmt = updatedTarget.role === "Owner" || updatedTarget.role === "Admin";
       setIsManagementUnlocked(isMgmt);
 
@@ -2966,6 +2970,7 @@ export const CRMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
     setActiveUserRole("Telecaller");
     setIsManagementUnlocked(false);
+    setIsAuthenticated(false);
     try {
       sessionStorage.removeItem("wegrow_mgmt_unlocked");
       sessionStorage.removeItem("wegrow_current_user_id");
@@ -2987,6 +2992,7 @@ export const CRMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         telecallers,
         users,
         currentUser,
+        isAuthenticated,
         setCurrentUser,
         loginAsUser,
         updateUserPassword,
