@@ -1194,7 +1194,8 @@ export default function SettingsPage() {
                 </form>
               </div>
 
-              {/* 2. All Staff Accounts & Password Manager (Owner & Admin Desk) */}
+              {/* 2. All Staff Accounts & Password Manager (Owner & Admin Desk Only) */}
+              {(activeUserRole === "Owner" || activeUserRole === "Admin") && (
               <div className="bg-slate-50/70 border border-slate-200/90 rounded-2xl p-5 sm:p-6 space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-slate-200 gap-2">
                   <div>
@@ -1367,6 +1368,7 @@ export default function SettingsPage() {
                   })}
                 </div>
               </div>
+              )}
             </div>
           )}
 

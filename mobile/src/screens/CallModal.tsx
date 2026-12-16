@@ -103,7 +103,7 @@ export const CallModal: React.FC<CallModalProps> = ({
   const [phoneNumber, setPhoneNumber] = useState("");
   const [startTimeStr, setStartTimeStr] = useState("");
   const [endTimeStr, setEndTimeStr] = useState("");
-  const [disposition, setDisposition] = useState<CallDisposition>("Interested");
+  const [disposition, setDisposition] = useState<CallDisposition>("" as CallDisposition);
   const [durationSec, setDurationSec] = useState<number>(durationSeconds);
   const [courseInterested, setCourseInterested] = useState("");
   const [preferredDomain, setPreferredDomain] = useState("");
@@ -204,8 +204,8 @@ export const CallModal: React.FC<CallModalProps> = ({
       setVacanciesCount("");
       setJobLocation("");
       setCustomReason("");
-      setCourseInterested(cleanDomain(lead.courseInterested));
-      setPreferredDomain(savedDomain);
+      setCourseInterested(editingCall ? cleanDomain(lead.courseInterested) : "");
+      setPreferredDomain(editingCall ? savedDomain : "");
       setExperienceYears(lead.experienceYears || "");
       setExpectedSalary(lead.expectedSalary || "");
       setNoticePeriod((lead as any).noticePeriod || "");
@@ -217,11 +217,11 @@ export const CallModal: React.FC<CallModalProps> = ({
       setShowMoreDetails(false);
 
       if (editingCall) {
-        setDisposition((editingCall.disposition as CallDisposition) || (durationSeconds === 0 ? "Not Answered" : ("" as CallDisposition)));
+        setDisposition((editingCall.disposition as CallDisposition) || ("" as CallDisposition));
         setNotes(editingCall.notes || editingCall.remarks || "");
         if (editingCall.callerName) setCallerName(editingCall.callerName);
       } else {
-        setDisposition(durationSeconds === 0 ? "Not Answered" : ("" as CallDisposition));
+        setDisposition("" as CallDisposition);
         setNotes("");
       }
 

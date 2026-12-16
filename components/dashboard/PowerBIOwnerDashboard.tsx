@@ -236,9 +236,8 @@ export const PowerBIOwnerDashboard: React.FC = () => {
                 key={st}
                 type="button"
                 onClick={() => setSelectedStaff(st)}
-                className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                  selectedStaff === st ? "bg-indigo-600 text-white shadow-xs" : "text-slate-600 hover:text-slate-900"
-                }`}
+                className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${selectedStaff === st ? "bg-indigo-600 text-white shadow-xs" : "text-slate-600 hover:text-slate-900"
+                  }`}
               >
                 {st}
               </button>
