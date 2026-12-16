@@ -43,20 +43,18 @@ function classifyInterest(
   const hasSpoken = hasSpokenLocal || hasSpokenDb;
   const allUnanswered = (calls.length > 0 || hasAnyCallDb) && !hasSpoken;
 
+  // Exclude Call Later from both Interested and Not Interested
+  if (s.includes("call later") || mindset.includes("call later") || outcome.includes("call later")) {
+    return "other";
+  }
+
+  // Explicit Not Interested / Not Hiring / No Position Available
   if (
-    allUnanswered ||
     s.includes("not interested") ||
     s.includes("not hiring") ||
-    s.includes("not answered") ||
-    s.includes("not attended") ||
-    s.includes("missed") ||
     s.includes("no position") ||
     s.includes("no vacancy") ||
     s.includes("no opening") ||
-    s.includes("dont pick") ||
-    s.includes("don't pick") ||
-    s.includes("didnt pick") ||
-    s.includes("didn't pick") ||
     s === "lost" ||
     s === "rejected" ||
     note.includes("not interested") ||
@@ -64,29 +62,37 @@ function classifyInterest(
     note.includes("no position") ||
     note.includes("no vacancy") ||
     note.includes("no opening") ||
-    note.includes("not answered") ||
-    note.includes("dont pick") ||
-    note.includes("don't pick") ||
-    note.includes("didn't pick") ||
     mindset.includes("not interested") ||
     mindset.includes("not hiring") ||
-    mindset.includes("not answered") ||
-    mindset.includes("no position") ||
-    outcome.includes("not answered") ||
-    outcome.includes("not attended") ||
-    outcome.includes("missed")
+    mindset.includes("no position")
   ) {
     return "not_interested";
   }
 
-  // Never mark wrong number / invalid / no-form calls as Interested
+  // Never mark unanswered / not answered / didn't pick / missed / wrong number / no-form calls as Interested
   if (
+    allUnanswered ||
+    s.includes("not answered") ||
+    s.includes("not attended") ||
+    s.includes("missed") ||
+    s.includes("dont pick") ||
+    s.includes("don't pick") ||
+    s.includes("didnt pick") ||
+    s.includes("didn't pick") ||
     s.includes("wrong number") ||
     s.includes("invalid") ||
     s.includes("no form") ||
+    outcome.includes("not answered") ||
+    outcome.includes("not attended") ||
+    outcome.includes("missed") ||
     outcome.includes("wrong number") ||
+    mindset.includes("not answered") ||
     mindset.includes("wrong number") ||
     mindset.includes("no form") ||
+    note.includes("not answered") ||
+    note.includes("dont pick") ||
+    note.includes("don't pick") ||
+    note.includes("didn't pick") ||
     note.includes("wrong number") ||
     note.includes("missed / ringing only")
   ) {
