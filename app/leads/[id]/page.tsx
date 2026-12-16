@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -29,14 +29,17 @@ import {
 } from "lucide-react";
 import { useCRM } from "@/context/CRMContext";
 import { StatusBadge } from "@/components/shared/StatusBadge";
-import { LeadPriority, LeadStatus, PipelineStage } from "@/types";
+import { Lead, LeadPriority, LeadStatus, PipelineStage } from "@/types";
 import { LogCallModal } from "@/components/shared/LogCallModal";
 import { supabase } from "@/lib/supabase";
 
 export default function LeadDetailPage() {
   const params = useParams();
+  const searchParams = useSearchParams();
   const router = useRouter();
   const leadId = params.id as string;
+  const queryPhone = (searchParams.get("phone") || "").replace(/\D/g, "").slice(-10);
+  const queryName = searchParams.get("name") || "";
 
   const {
     leads,
@@ -64,12 +67,38 @@ export default function LeadDetailPage() {
     activeUserRole === "Gopinath (HR)" ||
     activeUserRole === "Vijayakumar";
 
-  const lead = leads.find((l) => l.id === leadId) || leads[0];
+  const matchedById = leads.find((l) => l.id === leadId);
+  const matchedByPhone =
+    !matchedById && queryPhone
+      ? leads.find((l) => String(l.phone || "").replace(/\D/g, "").slice(-10) === queryPhone)
+      : undefined;
+  const lead =
+    matchedById ||
+    matchedByPhone ||
+    ({
+      id: leadId,
+      studentName: queryName || (queryPhone ? `Candidate (${queryPhone})` : "Candidate"),
+      phone: queryPhone || "",
+      email: "",
+      courseInterested: "",
+      leadSource: "Phone" as const,
+      status: "New" as LeadStatus,
+      priority: "Warm" as LeadPriority,
+      stage: "New" as PipelineStage,
+      assignedCaller: "Muthumeena",
+      city: "Tamil Nadu",
+      enquiryDate: "",
+      nextFollowUpDate: "",
+      nextFollowUpTime: "",
+      callCount: 0,
+      notes: [],
+      callHistory: [],
+    } as Lead);
 
   // Fetch ALL call & form records from Supabase jobz_calls matching this mobile number
   const [dbPhoneCalls, setDbPhoneCalls] = useState<any[]>([]);
   useEffect(() => {
-    const clean10 = String(lead?.phone || "").replace(/\D/g, "").slice(-10);
+    const clean10 = String(lead?.phone || queryPhone || "").replace(/\D/g, "").slice(-10);
     if (!supabase || clean10.length < 7) return;
     let active = true;
     supabase

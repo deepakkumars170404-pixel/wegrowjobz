@@ -1029,12 +1029,23 @@ export default function CallManagementPage() {
                         <MessageSquare className="w-3 h-3" />
                         <span>WhatsApp</span>
                       </a>
-                      <Link
-                        href={`/leads/${call.leadId}`}
-                        className="px-2.5 py-1 bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 rounded-lg font-bold transition-colors"
-                      >
-                        Profile
-                      </Link>
+                      {(() => {
+                        const p10 = cleanPhone10(call.studentPhone);
+                        const matchedLead =
+                          leads.find((l) => l.id === call.leadId) ||
+                          (p10 ? leads.find((l) => cleanPhone10(l.phone) === p10) : undefined);
+                        const targetHref = matchedLead
+                          ? `/leads/${matchedLead.id}`
+                          : `/leads/${call.leadId || p10}?phone=${encodeURIComponent(p10)}&name=${encodeURIComponent(call.studentName || "")}`;
+                        return (
+                          <Link
+                            href={targetHref}
+                            className="px-2.5 py-1 bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 rounded-lg font-bold transition-colors"
+                          >
+                            Profile
+                          </Link>
+                        );
+                      })()}
                     </div>
                   </div>
                 </div>
