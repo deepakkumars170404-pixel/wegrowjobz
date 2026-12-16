@@ -47,11 +47,18 @@ export const QueueScreen: React.FC<QueueScreenProps> = ({ onOpenCallModal, appMo
   const [priorityFilter, setPriorityFilter] = useState<"All" | "Hot" | "Warm" | "Follow-up">("All");
   const [dayFilter, setDayFilter] = useState<"All" | "Yesterday" | "Today">("Today");
   const [showFilters, setShowFilters] = useState(false);
-  const [selectedStaff, setSelectedStaff] = useState<string>("All");
+  const [selectedStaff, setSelectedStaff] = useState<string>("Muthumeena");
   const [sortBy, setSortBy] = useState<"upcoming" | "newest" | "oldest">("upcoming");
   const [staffList, setStaffList] = useState<string[]>(["Muthumeena"]);
 
   const loadQueue = useCallback(async () => {
+    StorageService.getSettings()
+      .then((s) => {
+        if (s?.callerName) {
+          setSelectedStaff(s.callerName);
+        }
+      })
+      .catch(() => {});
     StorageService.getStaffMembers().then((list: string[]) => {
       if (list && list.length > 0) setStaffList(list);
     }).catch(() => {});
@@ -121,12 +128,24 @@ export const QueueScreen: React.FC<QueueScreenProps> = ({ onOpenCallModal, appMo
       }
 
       // 0b. Smart Queue Filter (when not searching):
+      // - Start fresh from 2026-12-16 onwards (hide older pre-2026-12-16 DB leads without deleting DB)
       // - Keep ONLY uncalled leads, Not Answered (0s) leads, and due Follow-ups (nextFollowUpDate <= today)
       // - Hide future follow-ups (nextFollowUpDate > today)
       // - Hide already spoken / completed leads (Interested, Not Interested, etc.)
+      const QUEUE_START_DATE = "2026-12-16";
       if (!q) {
         const rawFu = String(l.nextFollowUpDate || "").trim();
         const isValidFu = /^\d{4}-\d{2}-\d{2}$/.test(rawFu);
+        const rawEnq = String(l.enquiryDate || "").slice(0, 10);
+        const isValidEnq = /^\d{4}-\d{2}-\d{2}$/.test(rawEnq);
+
+        // Hide leads created before QUEUE_START_DATE unless they have a new follow-up >= QUEUE_START_DATE
+        const hasNewImport = isValidEnq && rawEnq >= QUEUE_START_DATE;
+        const hasNewFu = isValidFu && rawFu >= QUEUE_START_DATE;
+        if (!hasNewImport && !hasNewFu) {
+          return false;
+        }
+
         if (isValidFu && rawFu > todayStr) {
           return false;
         }
