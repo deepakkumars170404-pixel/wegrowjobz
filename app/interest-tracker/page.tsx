@@ -44,37 +44,51 @@ function classifyInterest(
   const allUnanswered = (calls.length > 0 || hasAnyCallDb) && !hasSpoken;
 
   if (
+    allUnanswered ||
     s.includes("not interested") ||
     s.includes("not hiring") ||
+    s.includes("not answered") ||
+    s.includes("not attended") ||
+    s.includes("missed") ||
+    s.includes("no position") ||
+    s.includes("no vacancy") ||
+    s.includes("no opening") ||
+    s.includes("dont pick") ||
+    s.includes("don't pick") ||
+    s.includes("didnt pick") ||
+    s.includes("didn't pick") ||
     s === "lost" ||
     s === "rejected" ||
     note.includes("not interested") ||
     note.includes("not hiring") ||
+    note.includes("no position") ||
+    note.includes("no vacancy") ||
+    note.includes("no opening") ||
+    note.includes("not answered") ||
+    note.includes("dont pick") ||
+    note.includes("don't pick") ||
+    note.includes("didn't pick") ||
     mindset.includes("not interested") ||
-    mindset.includes("not hiring")
+    mindset.includes("not hiring") ||
+    mindset.includes("not answered") ||
+    mindset.includes("no position") ||
+    outcome.includes("not answered") ||
+    outcome.includes("not attended") ||
+    outcome.includes("missed")
   ) {
     return "not_interested";
   }
 
-  // Never mark unanswered / not answered / missed / no-form / wrong number calls as Interested
+  // Never mark wrong number / invalid / no-form calls as Interested
   if (
-    allUnanswered ||
     s.includes("wrong number") ||
     s.includes("invalid") ||
-    s.includes("not answered") ||
-    s.includes("not attended") ||
-    s.includes("missed") ||
     s.includes("no form") ||
     outcome.includes("wrong number") ||
-    outcome.includes("not answered") ||
-    outcome.includes("not attended") ||
-    outcome.includes("missed") ||
     mindset.includes("wrong number") ||
-    mindset.includes("not answered") ||
     mindset.includes("no form") ||
     note.includes("wrong number") ||
-    note.includes("missed / ringing only") ||
-    note.includes("not answered")
+    note.includes("missed / ringing only")
   ) {
     return "other";
   }
