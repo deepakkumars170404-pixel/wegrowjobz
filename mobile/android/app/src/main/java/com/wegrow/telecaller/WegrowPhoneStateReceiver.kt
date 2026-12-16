@@ -38,6 +38,7 @@ class WegrowPhoneStateReceiver : BroadcastReceiver() {
         var lastState = TelephonyManager.EXTRA_STATE_IDLE
         @Volatile
         var lastProcessedTimestamp = 0L
+        val processedTimestamps = java.util.Collections.synchronizedSet(mutableSetOf<Long>())
         @Volatile
         var activeOverlayView: View? = null
         private const val CALLER_INFO_NOTIF_ID = 9006
@@ -158,7 +159,10 @@ class WegrowPhoneStateReceiver : BroadcastReceiver() {
                 )
 
                 cursor?.use {
-                    if (it.moveToFirst()) {
+                    val recentList = mutableListOf<Map<String, Any>>()
+                    var scanned = 0
+                    while (it.moveToNext() && scanned < 6) {
+                        scanned++
                         val numIdx = it.getColumnIndex(CallLog.Calls.NUMBER)
                         val durIdx = it.getColumnIndex(CallLog.Calls.DURATION)
                         val dateIdx = it.getColumnIndex(CallLog.Calls.DATE)
@@ -166,7 +170,7 @@ class WegrowPhoneStateReceiver : BroadcastReceiver() {
                         val accountIdIdx = it.getColumnIndex(CallLog.Calls.PHONE_ACCOUNT_ID)
 
                         val timestamp = if (dateIdx != -1) it.getLong(dateIdx) else System.currentTimeMillis()
-                        if (timestamp <= lastProcessedTimestamp) return
+                        if (processedTimestamps.contains(timestamp)) continue
 
                         val phoneAccountId = if (accountIdIdx != -1) it.getString(accountIdIdx) ?: "" else ""
 
@@ -176,38 +180,57 @@ class WegrowPhoneStateReceiver : BroadcastReceiver() {
                         val matchesSlot = officeSlot != -1 && (phoneAccountId == "$officeSlot" || (phoneAccountId.isEmpty() && officeSlot == 0))
 
                         if ((phoneAccountId.isNotEmpty() && (matchesHandle || matchesIcc || matchesSub || matchesSlot)) || (phoneAccountId.isEmpty() && officeSlot == 0)) {
-                            lastProcessedTimestamp = timestamp
+                            processedTimestamps.add(timestamp)
+                            lastProcessedTimestamp = maxOf(lastProcessedTimestamp, timestamp)
                             val rawNum = if (numIdx != -1) it.getString(numIdx) ?: "" else ""
                             val durationSecs = if (durIdx != -1) it.getInt(durIdx) else 0
                             val callType = if (typeIdx != -1) it.getInt(typeIdx) else 0
+                            recentList.add(mapOf(
+                                "timestamp" to timestamp,
+                                "rawNum" to rawNum,
+                                "durationSecs" to durationSecs,
+                                "callType" to callType
+                            ))
+                        }
+                    }
 
-                            val isIncoming = (callType == CallLog.Calls.INCOMING_TYPE || callType == CallLog.Calls.MISSED_TYPE || callType == CallLog.Calls.REJECTED_TYPE)
-                            val isMissed = (callType == CallLog.Calls.MISSED_TYPE || callType == CallLog.Calls.REJECTED_TYPE)
+                    // Process oldest first (Call 1, then Call 2) so Call 1 form opens first and Call 2 queues behind it
+                    recentList.reverse()
+                    for (entry in recentList) {
+                        val timestamp = entry["timestamp"] as Long
+                        val rawNum = entry["rawNum"] as String
+                        val durationSecs = entry["durationSecs"] as Int
+                        val callType = entry["callType"] as Int
+                        val isIncoming = (callType == CallLog.Calls.INCOMING_TYPE || callType == CallLog.Calls.MISSED_TYPE || callType == CallLog.Calls.REJECTED_TYPE)
+                        val isMissed = (callType == CallLog.Calls.MISSED_TYPE || callType == CallLog.Calls.REJECTED_TYPE)
 
-                            val map = Arguments.createMap().apply {
-                                putString("phoneNumber", rawNum)
-                                putInt("durationSeconds", durationSecs)
-                                putDouble("timestamp", timestamp.toDouble())
-                                putInt("rawCallType", callType)
-                                putString("callType", when (callType) {
-                                    CallLog.Calls.INCOMING_TYPE -> "INCOMING"
-                                    CallLog.Calls.MISSED_TYPE -> "MISSED"
-                                    CallLog.Calls.REJECTED_TYPE -> "REJECTED"
-                                    CallLog.Calls.OUTGOING_TYPE -> "OUTGOING"
-                                    else -> "UNKNOWN"
-                                })
-                                putBoolean("isIncoming", isIncoming)
-                                putBoolean("isMissed", isMissed)
-                                putBoolean("isOfficeSim", true)
-                            }
+                        val map = Arguments.createMap().apply {
+                            putString("phoneNumber", rawNum)
+                            putInt("durationSeconds", durationSecs)
+                            putDouble("timestamp", timestamp.toDouble())
+                            putInt("rawCallType", callType)
+                            putString("callType", when (callType) {
+                                CallLog.Calls.INCOMING_TYPE -> "INCOMING"
+                                CallLog.Calls.MISSED_TYPE -> "MISSED"
+                                CallLog.Calls.REJECTED_TYPE -> "REJECTED"
+                                CallLog.Calls.OUTGOING_TYPE -> "OUTGOING"
+                                else -> "UNKNOWN"
+                            })
+                            putBoolean("isIncoming", isIncoming)
+                            putBoolean("isMissed", isMissed)
+                            putBoolean("isOfficeSim", true)
+                        }
 
-                            Log.i(TAG, "Office SIM Call detected: $rawNum ($callType, ${durationSecs}s)")
-                            WegrowTelephonyModule.sendEvent("onOfficeCallLogged", map)
+                        Log.i(TAG, "Office SIM Call detected: $rawNum ($callType, ${durationSecs}s)")
+                        WegrowTelephonyModule.sendEvent("onOfficeCallLogged", map)
 
-                            // If React Native JS isn't running (app was killed/unopened after install), sync directly from native Kotlin!
-                            if (WegrowTelephonyModule.reactContextInstance == null) {
-                                syncNativeCallFallback(context, rawNum, durationSecs, timestamp, isIncoming, isMissed, callType)
-                            }
+                        if (WegrowTelephonyModule.reactContextInstance == null) {
+                            syncNativeCallFallback(context, rawNum, durationSecs, timestamp, isIncoming, isMissed, callType)
+                        }
+
+                        // Only launch activity/popup for spoken calls (or if this is the only call in the batch)
+                        val hasOtherSpoken = recentList.any { (it["durationSecs"] as Int) > 0 }
+                        if (durationSecs > 0 || !hasOtherSpoken) {
 
                             try {
                                 val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager

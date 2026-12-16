@@ -79,6 +79,11 @@ export default function App() {
 
   // Recording path found after call ended (passed to CallModal)
   const [modalRecordingPath, setModalRecordingPath] = useState<string | undefined>(undefined);
+  const pendingFormsQueueRef = React.useRef<OfficeCallLoggedEvent[]>([]);
+  const isModalVisibleRef = React.useRef<boolean>(false);
+  useEffect(() => {
+    isModalVisibleRef.current = isModalVisible;
+  }, [isModalVisible]);
 
   // Anti-duplication lock to prevent double-firing call ended from both telephony listener and appState change
   const lastHandledCallRef = useRef<{ phone: string; timestamp: number }>({ phone: "", timestamp: 0 });
@@ -335,6 +340,28 @@ export default function App() {
       const cleanPhone = (event.phoneNumber || "").replace(/\D/g, "").slice(-10);
       if (!cleanPhone || cleanPhone.length < 7) return;
 
+      // If Call 1's form is already open, queue Call 2 (if spoken) to open automatically after Call 1 submits
+      if (isModalVisibleRef.current) {
+        if ((event.durationSeconds || 0) > 0) {
+          const alreadyQueued = pendingFormsQueueRef.current.some(
+            (q) => q.phoneNumber === event.phoneNumber && q.timestamp === event.timestamp
+          );
+          if (!alreadyQueued) {
+            pendingFormsQueueRef.current.push(event);
+          }
+        }
+        ApiService.autoLogOfficeCall({
+          phone: cleanPhone,
+          durationSeconds: event.durationSeconds,
+          callType: event.callType,
+          isMissed: event.isMissed,
+          isIncoming: event.isIncoming,
+          timestamp: event.timestamp,
+          callerName: activeStaff,
+        }).catch(() => {});
+        return;
+      }
+
       // 1. Fetch existing lead from local unified database fast
       const existingLead = await StorageService.lookupLeadUnified(cleanPhone);
 
@@ -586,9 +613,67 @@ export default function App() {
         endMs={modalEndMs}
         appMode={appMode}
         recordingPath={modalRecordingPath}
-        onClose={() => setIsModalVisible(false)}
+        onClose={() => {
+          setIsModalVisible(false);
+          isModalVisibleRef.current = false;
+          const nextEv = pendingFormsQueueRef.current.shift();
+          if (nextEv) {
+            setTimeout(() => {
+              (async () => {
+                const p = (nextEv.phoneNumber || "").replace(/\D/g, "").slice(-10);
+                if (!p) return;
+                const ex = await StorageService.lookupLeadUnified(p);
+                const cs = nextEv.timestamp || Date.now();
+                const ce = cs + (nextEv.durationSeconds || 0) * 1000;
+                const mt: "INCOMING" | "OUTGOING" | "MISSED" =
+                  nextEv.isMissed || nextEv.callType === "MISSED" || nextEv.callType === "REJECTED"
+                    ? "MISSED"
+                    : nextEv.isIncoming || nextEv.callType === "INCOMING"
+                    ? "INCOMING"
+                    : "OUTGOING";
+                handleCallEnded({
+                  phoneNumber: p,
+                  studentName: ex?.studentName || "Job Candidate",
+                  durationSeconds: nextEv.durationSeconds,
+                  startMs: cs,
+                  endMs: ce,
+                  lead: ex || null,
+                  callType: mt,
+                });
+              })();
+            }, 250);
+          }
+        }}
         onSaveSuccess={async () => {
           setIsModalVisible(false);
+          isModalVisibleRef.current = false;
+          const nextEv = pendingFormsQueueRef.current.shift();
+          if (nextEv) {
+            setTimeout(() => {
+              (async () => {
+                const p = (nextEv.phoneNumber || "").replace(/\D/g, "").slice(-10);
+                if (!p) return;
+                const ex = await StorageService.lookupLeadUnified(p);
+                const cs = nextEv.timestamp || Date.now();
+                const ce = cs + (nextEv.durationSeconds || 0) * 1000;
+                const mt: "INCOMING" | "OUTGOING" | "MISSED" =
+                  nextEv.isMissed || nextEv.callType === "MISSED" || nextEv.callType === "REJECTED"
+                    ? "MISSED"
+                    : nextEv.isIncoming || nextEv.callType === "INCOMING"
+                    ? "INCOMING"
+                    : "OUTGOING";
+                handleCallEnded({
+                  phoneNumber: p,
+                  studentName: ex?.studentName || "Job Candidate",
+                  durationSeconds: nextEv.durationSeconds,
+                  startMs: cs,
+                  endMs: ce,
+                  lead: ex || null,
+                  callType: mt,
+                });
+              })();
+            }, 250);
+          }
           // Query verified metrics directly from jobz_calls database
           const metrics = await ApiService.getTodayStaffMetrics(activeStaff);
           setCompletedCallsCount(metrics.totalCalls);
