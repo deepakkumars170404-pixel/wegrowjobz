@@ -33,7 +33,7 @@ export const StaffSelectModal: React.FC<StaffSelectModalProps> = ({
   onCancel,
 }) => {
   const [selected, setSelected] = useState<StaffMember>(currentStaff || "Muthumeena");
-  const [staffList, setStaffList] = useState<string[]>(["Muthumeena"]);
+  const [staffList, setStaffList] = useState<string[]>(["Muthumeena", "Divya"]);
   const [pin, setPin] = useState("");
   const [pinError, setPinError] = useState(false);
   const [avatarsMap, setAvatarsMap] = useState<Record<string, string>>({});
@@ -56,13 +56,20 @@ export const StaffSelectModal: React.FC<StaffSelectModalProps> = ({
     setAvatarsMap(avatars);
     setPasswordsMap(passwords);
     setStatusMap(status);
-    if (cachedList && cachedList.length > 0) setStaffList(cachedList);
+    const filterTelecallers = (list: string[]) => {
+      const filtered = list.filter((n) => n && !/thavabalan|gopinath|vijay/i.test(n));
+      if (!filtered.some((n) => /muthumeena/i.test(n))) filtered.unshift("Muthumeena");
+      if (!filtered.some((n) => /divya/i.test(n))) filtered.push("Divya");
+      return filtered;
+    };
+
+    if (cachedList && cachedList.length > 0) setStaffList(filterTelecallers(cachedList));
 
     try {
       setIsSyncingStaff(true);
       const latest = await ApiService.syncStaffMembers();
       if (latest && latest.length > 0) {
-        setStaffList(latest);
+        setStaffList(filterTelecallers(latest));
       }
       // Always reload passwords/avatars/status AFTER sync completes so new admin staff passwords take effect!
       const [freshPasswords, freshAvatars, freshStatus] = await Promise.all([

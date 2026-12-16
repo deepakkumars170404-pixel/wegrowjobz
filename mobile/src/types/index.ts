@@ -36,6 +36,7 @@ export interface Lead {
 
 export const WEGROW_STAFF_MEMBERS = [
   "Muthumeena",
+  "Divya",
 ] as const;
 
 export const WEGROW_ADMIN_MEMBERS = [
