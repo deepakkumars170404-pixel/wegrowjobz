@@ -70,7 +70,15 @@ export function parseGoogleSheetCSV(
       h.includes("contact") ||
       h.includes("number") ||
       h.includes("whatsapp") ||
-      h.includes("cell")
+      h.includes("cell") ||
+      h.includes("ph.no") ||
+      h.includes("ph no") ||
+      h.includes("phno") ||
+      h === "ph" ||
+      h.startsWith("ph.") ||
+      h.startsWith("ph ") ||
+      h.includes("mob") ||
+      h.includes("tel")
   );
   let domainIdx = lowerHeaders.findIndex(
     (h) =>
