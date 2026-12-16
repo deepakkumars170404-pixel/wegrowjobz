@@ -178,7 +178,11 @@ export const CallModal: React.FC<CallModalProps> = ({
   useEffect(() => {
     if (lead) {
       setDurationSec(durationSeconds);
-      setCandidateName(lead.studentName || "");
+      const rawLeadName = (lead.studentName || "").trim();
+      const isGenericName =
+        !rawLeadName ||
+        /^(call:|incoming:|job candidate|previous caller|candidate|unknown)/i.test(rawLeadName);
+      setCandidateName(isGenericName ? "" : rawLeadName);
       setPhoneNumber(lead.phone || "");
 
       const endD = endMs ? new Date(endMs) : new Date();
@@ -190,7 +194,7 @@ export const CallModal: React.FC<CallModalProps> = ({
 
       const cleanDomain = (val?: string) => {
         const s = (val || "").trim();
-        if (!s || s === "Office SIM Call" || s === "General Enquiry" || s === "General") return "";
+        if (!s || /^(office sim call|general enquiry|general|jobz lead|job candidate)$/i.test(s)) return "";
         return s;
       };
 
@@ -213,11 +217,11 @@ export const CallModal: React.FC<CallModalProps> = ({
       setShowMoreDetails(false);
 
       if (editingCall) {
-        setDisposition((editingCall.disposition as CallDisposition) || (durationSeconds === 0 ? "Not Answered" : "Interested"));
+        setDisposition((editingCall.disposition as CallDisposition) || (durationSeconds === 0 ? "Not Answered" : ("" as CallDisposition)));
         setNotes(editingCall.notes || editingCall.remarks || "");
         if (editingCall.callerName) setCallerName(editingCall.callerName);
       } else {
-        setDisposition(durationSeconds === 0 ? "Not Answered" : "Interested");
+        setDisposition(durationSeconds === 0 ? "Not Answered" : ("" as CallDisposition));
         setNotes("");
       }
 

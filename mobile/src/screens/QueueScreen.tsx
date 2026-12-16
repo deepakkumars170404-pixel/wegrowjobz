@@ -408,7 +408,11 @@ export const QueueScreen: React.FC<QueueScreenProps> = ({ onOpenCallModal, appMo
                   color: !item.callCount || item.callCount === 0 ? "#15803D" : "#B45309",
                 }}
               >
-                {!item.callCount || item.callCount === 0 ? "★ 1st Time" : `⟲ Called (${item.callCount})`}
+                {!item.callCount || item.callCount === 0
+                  ? "★ 1st Time"
+                  : item.callCount === 1
+                  ? "2nd Follow-up"
+                  : `Follow-up #${item.callCount + 1}`}
               </Text>
             </View>
           </View>

@@ -90,17 +90,17 @@ export const ApiService = {
           dbLeads = data;
         }
 
-        // Fetch follow ups & recent spoken calls (>= 2026-12-16)
+        // Fetch follow ups & recent calls (>= 2026-12-16)
         const callsTable = isJobz ? "jobz_calls" : "calls";
         let spokenPhones = new Set<string>();
+        let missedCountByPhone = new Map<string, number>();
         try {
           const [{ data: fuData, error: fuErr }, { data: scData }] = await Promise.all([
             supabaseMobile.from(followUpsTable).select("*").neq("status", "Completed"),
             supabaseMobile
               .from(callsTable)
               .select("phone, duration_seconds, call_date")
-              .gte("call_date", "2026-12-16")
-              .gt("duration_seconds", 0),
+              .gte("call_date", "2026-12-16"),
           ]);
           if (!fuErr && fuData) {
             dbFollowUps = fuData;
@@ -108,7 +108,12 @@ export const ApiService = {
           if (Array.isArray(scData)) {
             scData.forEach((sc: any) => {
               const p10 = String(sc.phone || "").replace(/\D/g, "").slice(-10);
-              if (p10.length >= 7) spokenPhones.add(p10);
+              if (p10.length < 7) return;
+              if ((sc.duration_seconds || 0) > 0) {
+                spokenPhones.add(p10);
+              } else {
+                missedCountByPhone.set(p10, (missedCountByPhone.get(p10) || 0) + 1);
+              }
             });
           }
         } catch {}
@@ -126,6 +131,7 @@ export const ApiService = {
             const fuTime = l.next_follow_up_time || (matchingFu ? matchingFu.scheduled_time || matchingFu.follow_up_time : "") || "";
 
             const hasPhoneSpoken = clean.length >= 7 && spokenPhones.has(clean);
+            const missedCnt = clean.length >= 7 ? (missedCountByPhone.get(clean) || 0) : 0;
 
             return {
               id: l.id,
@@ -146,8 +152,16 @@ export const ApiService = {
               status: l.status || "Interested",
               priority: l.priority || "Warm",
               stage: l.stage || (fuDate ? "Call Scheduled" : "Interested"),
-              callCount: hasPhoneSpoken ? Math.max(1, l.call_count || 1) : (l.call_count || (l.calls ? l.calls.length : 0)),
-              lastCallOutcome: hasPhoneSpoken ? "Attended Call" : (l.last_call_outcome || ""),
+              callCount: hasPhoneSpoken
+                ? Math.max(1, l.call_count || 1)
+                : missedCnt > 0
+                ? Math.max(missedCnt, l.call_count || 0)
+                : (l.call_count || (l.calls ? l.calls.length : 0)),
+              lastCallOutcome: hasPhoneSpoken
+                ? "Attended Call"
+                : missedCnt > 0
+                ? "Not Answered"
+                : (l.last_call_outcome || ""),
               qualification: l.qualification || "",
               passedOutYear: l.passed_out_year || "",
               collegeName: l.college_name || "",
