@@ -94,6 +94,7 @@ export const ApiService = {
         const callsTable = isJobz ? "jobz_calls" : "calls";
         let spokenPhones = new Set<string>();
         let missedCountByPhone = new Map<string, number>();
+        let lastMissedDateByPhone = new Map<string, string>();
         try {
           const [{ data: fuData, error: fuErr }, { data: scData }] = await Promise.all([
             supabaseMobile.from(followUpsTable).select("*").neq("status", "Completed"),
@@ -113,6 +114,9 @@ export const ApiService = {
                 spokenPhones.add(p10);
               } else {
                 missedCountByPhone.set(p10, (missedCountByPhone.get(p10) || 0) + 1);
+                const cDate = String(sc.call_date || "").slice(0, 10);
+                const prev = lastMissedDateByPhone.get(p10) || "";
+                if (cDate > prev) lastMissedDateByPhone.set(p10, cDate);
               }
             });
           }
@@ -132,6 +136,7 @@ export const ApiService = {
 
             const hasPhoneSpoken = clean.length >= 7 && spokenPhones.has(clean);
             const missedCnt = clean.length >= 7 ? (missedCountByPhone.get(clean) || 0) : 0;
+            const lastMissedDate = clean.length >= 7 ? (lastMissedDateByPhone.get(clean) || "") : "";
 
             return {
               id: l.id,
@@ -157,6 +162,7 @@ export const ApiService = {
                 : missedCnt > 0
                 ? Math.max(missedCnt, l.call_count || 0)
                 : (l.call_count || (l.calls ? l.calls.length : 0)),
+              lastCallDate: lastMissedDate || l.last_call_date || "",
               lastCallOutcome: hasPhoneSpoken
                 ? "Attended Call"
                 : missedCnt > 0

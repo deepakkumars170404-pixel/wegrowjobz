@@ -56,31 +56,37 @@ function classifyInterest(
     return "not_interested";
   }
 
-  // Never mark unanswered / not answered / missed / no-form calls as Interested
+  // Never mark unanswered / not answered / missed / no-form / wrong number calls as Interested
   if (
     allUnanswered ||
+    s.includes("wrong number") ||
+    s.includes("invalid") ||
     s.includes("not answered") ||
     s.includes("not attended") ||
     s.includes("missed") ||
     s.includes("no form") ||
+    outcome.includes("wrong number") ||
     outcome.includes("not answered") ||
     outcome.includes("not attended") ||
     outcome.includes("missed") ||
+    mindset.includes("wrong number") ||
     mindset.includes("not answered") ||
     mindset.includes("no form") ||
+    note.includes("wrong number") ||
     note.includes("missed / ringing only") ||
     note.includes("not answered")
   ) {
     return "other";
   }
 
-  // Require at least one spoken call (or explicit Shortlisted/Placed/Requirement Open) to count as Interested
+  // Require at least one spoken call (or explicit Requirement Open / Shortlisted / Placed)
+  // AND exclude generic/empty form submissions with no interest/vacancy
   if (
     s.includes("requirement open") ||
     s === "shortlisted" ||
     s === "placed" ||
     mindset.includes("requirement open") ||
-    note.includes("requirement open") ||
+    note.includes("vacancies:") ||
     (hasSpoken && (s.includes("interested") || mindset.includes("interested")))
   ) {
     return "interested";

@@ -180,6 +180,11 @@ export const QueueScreen: React.FC<QueueScreenProps> = ({ onOpenCallModal, appMo
         if ((hasSpokenCall || isCompletedStatus) && !(hasDueFu && st === "follow-up")) {
           return false;
         }
+        // If called today and Not Answered (0s), hide for rest of today -> auto-appears next day as 2nd Follow-up!
+        const lastCallDay = String(l.lastCallDate || "").slice(0, 10);
+        if (isNotAnswered && lastCallDay === todayStr) {
+          return false;
+        }
         // If called before with no spoken duration and NOT marked Not Answered, keep only if uncalled or Not Answered or Follow-up due
         if (!isNotAnswered && (l.callCount || 0) > 0 && !hasDueFu) {
           return false;
