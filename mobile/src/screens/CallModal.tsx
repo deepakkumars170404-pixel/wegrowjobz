@@ -206,12 +206,12 @@ export const CallModal: React.FC<CallModalProps> = ({
       setCustomReason("");
       setCourseInterested(editingCall ? cleanDomain(lead.courseInterested) : "");
       setPreferredDomain(editingCall ? savedDomain : "");
-      setExperienceYears(lead.experienceYears || "");
-      setExpectedSalary(lead.expectedSalary || "");
-      setNoticePeriod((lead as any).noticePeriod || "");
-      setQualification(lead.qualification || "");
-      setPassedOutYear(lead.passedOutYear || "");
-      setCollegeName(lead.collegeName || "");
+      setExperienceYears(editingCall ? (lead.experienceYears || "") : "");
+      setExpectedSalary(editingCall ? (lead.expectedSalary || "") : "");
+      setNoticePeriod(editingCall ? ((lead as any).noticePeriod || "") : "");
+      setQualification(editingCall ? (lead.qualification || "") : "");
+      setPassedOutYear(editingCall ? (lead.passedOutYear || "") : "");
+      setCollegeName(editingCall ? (lead.collegeName || "") : "");
       setNextFollowUpDate(lead.nextFollowUpDate || "");
       setNextFollowUpTime(lead.nextFollowUpTime || "");
       setShowMoreDetails(false);
