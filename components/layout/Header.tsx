@@ -18,8 +18,10 @@ import {
   User,
   Settings,
   LogOut,
+  Clock,
 } from "lucide-react";
 import { useCRM } from "@/context/CRMContext";
+import { getISTDate } from "@/lib/ist";
 import { SecurityPinModal } from "@/components/shared/SecurityPinModal";
 import { UserProfileModal } from "@/components/shared/UserProfileModal";
 import { AppUser } from "@/types";
@@ -43,7 +45,11 @@ export const Header: React.FC<HeaderProps> = ({
     currentUser,
     isManagementUnlocked,
     logoutUser,
+    showToast,
   } = useCRM();
+
+  const [activeAttSession, setActiveAttSession] = useState<any | null>(null);
+  const [isPunchLoading, setIsPunchLoading] = useState(false);
 
   const [searchQuery, setSearchQuery] = useState("");
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -67,6 +73,87 @@ export const Header: React.FC<HeaderProps> = ({
   const isOwner = activeUserRole === "Owner" || activeUserRole === "Owner / MD";
   const isAdmin = activeUserRole === "Admin" || activeUserRole === "Admin (Gopinath)" || activeUserRole === "Admin (Vijayakumar)";
   const isTelecaller = !isOwner && !isAdmin;
+
+  const refreshMyAttendance = async () => {
+    const name = String(currentUser?.name || "").trim();
+    if (!name || !isTelecaller) {
+      setActiveAttSession(null);
+      return;
+    }
+    try {
+      const res = await fetch(`/api/attendance?date=${getISTDate()}`, { cache: "no-store" });
+      const data = await res.json();
+      if (data?.success && Array.isArray(data.records)) {
+        const mine = data.records
+          .filter((r: any) => String(r.caller_name || "").trim().toLowerCase() === name.toLowerCase())
+          .sort((a: any, b: any) => Number(a.punch_in_timestamp || 0) - Number(b.punch_in_timestamp || 0));
+        const latest = mine[mine.length - 1];
+        if (latest && latest.status !== "Punched Out" && !latest.logout_time) {
+          setActiveAttSession(latest);
+        } else {
+          setActiveAttSession(null);
+        }
+      }
+    } catch {}
+  };
+
+  useEffect(() => {
+    refreshMyAttendance();
+    const handler = () => refreshMyAttendance();
+    window.addEventListener("wegrow-attendance-updated", handler);
+    return () => window.removeEventListener("wegrow-attendance-updated", handler);
+  }, [currentUser?.name, isTelecaller]);
+
+  const handleWebPunchToggle = async () => {
+    const name = String(currentUser?.name || "").trim();
+    if (!name || isPunchLoading) return;
+    setIsPunchLoading(true);
+    try {
+      const today = getISTDate();
+      const nowMs = Date.now();
+      const isOutAction = Boolean(activeAttSession);
+      const payload = isOutAction
+        ? {
+            id: activeAttSession.id,
+            callerName: name,
+            date: today,
+            status: "Punched Out",
+            punchInTimestamp: activeAttSession.punch_in_timestamp || nowMs,
+            punchOutTimestamp: nowMs,
+          }
+        : {
+            id: `att-${today}-${name}-${nowMs}`,
+            callerName: name,
+            date: today,
+            status: "Punched In",
+            punchInTimestamp: nowMs,
+          };
+
+      const res = await fetch("/api/attendance", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json();
+      if (json?.success) {
+        await refreshMyAttendance();
+        window.dispatchEvent(new Event("wegrow-attendance-updated"));
+        showToast({
+          type: "success",
+          title: isOutAction ? "Punched Out" : "Punched In",
+          message: isOutAction
+            ? `${name} punched out for today.`
+            : `${name} punched in successfully from Web CRM!`,
+        });
+      } else {
+        showToast({ type: "error", title: "Punch Failed", message: json?.error || "Could not update attendance." });
+      }
+    } catch {
+      showToast({ type: "error", title: "Network Error", message: "Could not reach attendance server." });
+    } finally {
+      setIsPunchLoading(false);
+    }
+  };
 
   const staffList = [
     "Muthumeena",
@@ -208,8 +295,35 @@ export const Header: React.FC<HeaderProps> = ({
         )}
       </div>
 
-      {/* Right side: Add Candidate Button + Role Badge */}
-      <div className="flex items-center gap-3">
+      {/* Right side: Punch In (Telecaller) + Add Candidate Button + Role Badge */}
+      <div className="flex items-center gap-2 sm:gap-3">
+        {isTelecaller && currentUser?.name && (
+          <button
+            type="button"
+            disabled={isPunchLoading}
+            onClick={handleWebPunchToggle}
+            className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer disabled:opacity-60 ${
+              activeAttSession
+                ? "bg-emerald-50 hover:bg-rose-50 text-emerald-800 hover:text-rose-700 border-emerald-300 hover:border-rose-300"
+                : "bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-600 shadow-xs"
+            }`}
+            title={
+              activeAttSession
+                ? `Punched in at ${activeAttSession.login_time || "today"} — Click to Punch Out`
+                : "Click to Punch In from Web CRM"
+            }
+          >
+            <Clock className="w-3.5 h-3.5" />
+            <span>
+              {isPunchLoading
+                ? "Saving..."
+                : activeAttSession
+                ? `Punched In (${activeAttSession.login_time || "Live"}) • Out`
+                : "Punch In"}
+            </span>
+          </button>
+        )}
+
         {/* + Add Candidate Button */}
         <button
           onClick={onOpenAddLeadModal}

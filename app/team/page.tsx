@@ -588,15 +588,69 @@ export default function TeamPerformancePage() {
                         <span className="text-[10px] text-slate-400">{caller.role}</span>
                       </div>
                     </div>
-                    <span
-                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                        isPunched
-                          ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
-                          : "bg-slate-200 text-slate-700"
-                      }`}
-                    >
-                      {isPunched ? "🟢 Online" : isOut || caller.punchOutTime ? "⚪ Punched Out" : "⚪ Not Punched In"}
-                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                          isPunched
+                            ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
+                            : "bg-slate-200 text-slate-700"
+                        }`}
+                      >
+                        {isPunched ? "🟢 Online" : isOut || caller.punchOutTime ? "⚪ Punched Out" : "⚪ Not Punched In"}
+                      </span>
+                      {attDateFilter === getISTDate() && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const today = getISTDate();
+                            const nowMs = Date.now();
+                            const payload = isPunched && att
+                              ? {
+                                  id: att.id,
+                                  callerName: caller.name,
+                                  date: today,
+                                  status: "Punched Out",
+                                  punchInTimestamp: att.punch_in_timestamp || nowMs,
+                                  punchOutTimestamp: nowMs,
+                                }
+                              : {
+                                  id: `att-${today}-${caller.name}-${nowMs}`,
+                                  callerName: caller.name,
+                                  date: today,
+                                  status: "Punched In",
+                                  punchInTimestamp: nowMs,
+                                };
+                            const r = await fetch("/api/attendance", {
+                              method: "POST",
+                              headers: { "Content-Type": "application/json" },
+                              body: JSON.stringify(payload),
+                            });
+                            const j = await r.json();
+                            if (j?.success) {
+                              window.dispatchEvent(new Event("wegrow-attendance-updated"));
+                              const fresh = await fetch(`/api/attendance?date=${today}`, { cache: "no-store" }).then((x) => x.json());
+                              if (fresh?.success && Array.isArray(fresh.records)) {
+                                const map: Record<string, any[]> = {};
+                                fresh.records.forEach((rec: any) => {
+                                  const key = String(rec.caller_name || "").toLowerCase().trim();
+                                  if (!key) return;
+                                  if (!map[key]) map[key] = [];
+                                  map[key].push(rec);
+                                });
+                                setLiveAttMap(map);
+                              }
+                            }
+                          }}
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold border cursor-pointer transition-colors ${
+                            isPunched
+                              ? "bg-rose-50 hover:bg-rose-100 text-rose-700 border-rose-200"
+                              : "bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-600"
+                          }`}
+                        >
+                          {isPunched ? "Punch Out" : "Punch In"}
+                        </button>
+                      )}
+                    </div>
                   </div>
 
                   <div className="grid grid-cols-2 gap-2 text-[11px] pt-2 border-t border-slate-200">
