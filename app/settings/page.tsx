@@ -135,6 +135,13 @@ export default function SettingsPage() {
   const [newFieldOptions, setNewFieldOptions] = useState("");
   const [newFieldRequired, setNewFieldRequired] = useState(false);
 
+  // Full-Size Mobile Form Preview & Inline Editor State
+  const [previewCategory, setPreviewCategory] = useState<"candidate" | "hr">("candidate");
+  const [inlineOutcomeText, setInlineOutcomeText] = useState("");
+  const [editingFieldId, setEditingFieldId] = useState<string | null>(null);
+  const [editingFieldLabel, setEditingFieldLabel] = useState("");
+  const [editingFieldOptions, setEditingFieldOptions] = useState("");
+
   // Company Profile State
   const [companyName, setCompanyName] = useState("WeGrow Jobz");
   const [tagline, setTagline] = useState("Premier Recruitment & Placement Telecalling Platform");
@@ -823,38 +830,344 @@ export default function SettingsPage() {
                 </div>
               </div>
 
-              {/* SECTION C: Live Interactive Preview Card */}
-              <div className="bg-gradient-to-r from-blue-50/50 to-indigo-50/50 rounded-2xl p-5 border border-blue-200/80 space-y-3">
-                <div className="flex items-center gap-2 text-xs font-bold text-blue-900">
-                  <Eye className="w-4 h-4 text-blue-600" />
-                  <span>Telecaller Screen Preview: What the Staff Sees After Every Call</span>
-                </div>
-                <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3 max-w-md mx-auto">
-                  <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-                    <span className="font-bold text-xs text-slate-800">Preview: Candidate Call Disposition</span>
-                    <span className="text-[10px] bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-full font-bold">
-                      Attended Call (01:24)
+              {/* SECTION C: Full-Size Interactive Mobile Form Preview & Live Editor */}
+              <div className="bg-gradient-to-br from-slate-100 via-blue-50/40 to-indigo-50/40 rounded-2xl p-4 sm:p-6 border border-blue-200/80 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs font-bold text-blue-900">
+                    <Eye className="w-4 h-4 text-blue-600" />
+                    <span>Full-Size Mobile App Form Preview &amp; Live Editor</span>
+                    <span className="text-[10px] bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full font-bold">
+                      Exact Mobile View
                     </span>
                   </div>
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                      Placement Mindset / Outcome:
-                    </label>
-                    <div className="flex flex-wrap gap-1.5">
-                      {config.outcomes.filter((o) => o.isActive).slice(0, 4).map((o) => (
-                        <span key={o.id} className="text-[10px] font-bold px-2 py-1 rounded-lg border border-slate-200 bg-slate-50 text-slate-700">
-                          {o.icon} {o.label}
+                  <span className="text-[11px] text-slate-500">
+                    Add, Edit, or Remove items directly below — auto-syncs to Telecaller Mobile App!
+                  </span>
+                </div>
+
+                {/* Phone Frame */}
+                <div className="bg-white rounded-3xl border-4 border-slate-800 shadow-xl overflow-hidden max-w-lg mx-auto">
+                  {/* Mobile Modal Header */}
+                  <div className="bg-[#0F172A] text-white px-4 py-3 flex items-center justify-between">
+                    <div>
+                      <div className="text-xs font-extrabold tracking-tight">Post-Call Disposition &amp; Profile</div>
+                      <div className="text-[10px] text-slate-300">Attended Call • 01:24 • Muthumeena</div>
+                    </div>
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 text-[10px] font-bold">
+                      Live Mobile Preview
+                    </span>
+                  </div>
+
+                  {/* Mobile Scrollable Body */}
+                  <div className="p-4 space-y-4 bg-[#F8FAFC] text-xs max-h-[680px] overflow-y-auto">
+                    {/* 1. Candidate vs Company / HR Toggle */}
+                    <div className="bg-white rounded-2xl p-3 border border-slate-200 space-y-2.5">
+                      <div className="flex bg-slate-100 p-1 rounded-xl">
+                        <button
+                          type="button"
+                          onClick={() => setPreviewCategory("candidate")}
+                          className={`flex-1 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                            previewCategory === "candidate"
+                              ? "bg-blue-600 text-white shadow-xs"
+                              : "text-slate-600 hover:text-slate-900"
+                          }`}
+                        >
+                          👤 Candidate
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPreviewCategory("hr")}
+                          className={`flex-1 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                            previewCategory === "hr"
+                              ? "bg-purple-600 text-white shadow-xs"
+                              : "text-slate-600 hover:text-slate-900"
+                          }`}
+                        >
+                          🏢 Company / HR
+                        </button>
+                      </div>
+
+                      {previewCategory === "hr" ? (
+                        <div className="bg-purple-50/70 border border-purple-200 rounded-xl p-2.5 space-y-2">
+                          <div className="text-[10px] font-extrabold text-purple-800">🏢 COMPANY / HR REQUIREMENT</div>
+                          <input
+                            readOnly
+                            value="Company Name (e.g. Zoho, TCS)..."
+                            className="w-full px-2.5 py-1.5 bg-white border border-purple-200 rounded-lg text-[11px] text-slate-400"
+                          />
+                          <div className="grid grid-cols-3 gap-2">
+                            <input
+                              readOnly
+                              value="Vacancies"
+                              className="px-2.5 py-1.5 bg-white border border-purple-200 rounded-lg text-[11px] text-slate-400"
+                            />
+                            <input
+                              readOnly
+                              value="Location"
+                              className="col-span-2 px-2.5 py-1.5 bg-white border border-purple-200 rounded-lg text-[11px] text-slate-400"
+                            />
+                          </div>
+                          <input
+                            readOnly
+                            value="Expected Qualification (e.g. Any Degree, B.E, MBA)..."
+                            className="w-full px-2.5 py-1.5 bg-white border border-purple-200 rounded-lg text-[11px] text-slate-400"
+                          />
+                        </div>
+                      ) : (
+                        <div className="grid grid-cols-2 gap-2">
+                          <div>
+                            <span className="text-[10px] font-bold text-slate-500 block mb-0.5">Candidate Name</span>
+                            <input
+                              readOnly
+                              value="Candidate Name"
+                              className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-[11px] text-slate-400"
+                            />
+                          </div>
+                          <div>
+                            <span className="text-[10px] font-bold text-slate-500 block mb-0.5">Phone Number</span>
+                            <input
+                              readOnly
+                              value="9876543210"
+                              className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-[11px] text-slate-400"
+                            />
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* 2. Call Disposition Status (Live Add / Delete Chips) */}
+                    <div className="bg-white rounded-2xl p-3 border border-slate-200 space-y-2.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-extrabold text-slate-800">Call Disposition Status</span>
+                        <span className="text-[10px] text-blue-600 font-bold">
+                          {config.outcomes.filter((o) => o.isActive).length} Active
                         </span>
-                      ))}
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {config.outcomes
+                          .filter((o) => o.isActive)
+                          .map((o) => (
+                            <span
+                              key={o.id}
+                              className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-xl border border-slate-200 bg-slate-50 text-slate-800"
+                            >
+                              <span>{o.icon} {o.label}</span>
+                              {config.outcomes.length > 2 && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteOutcome(o.id)}
+                                  title="Remove Disposition"
+                                  className="text-slate-400 hover:text-rose-600 font-bold cursor-pointer"
+                                >
+                                  ✕
+                                </button>
+                              )}
+                            </span>
+                          ))}
+                      </div>
+                      {/* Inline Add Disposition */}
+                      <div className="flex items-center gap-1.5 pt-1">
+                        <input
+                          type="text"
+                          placeholder="+ Add new disposition (e.g. Resume Sent)..."
+                          value={inlineOutcomeText}
+                          onChange={(e) => setInlineOutcomeText(e.target.value)}
+                          className="flex-1 px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-[11px] font-medium"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const lbl = inlineOutcomeText.trim();
+                            if (!lbl) return;
+                            const newO: DispositionOutcome = {
+                              id: "out-" + Date.now(),
+                              key: lbl,
+                              label: lbl,
+                              icon: "📌",
+                              color: "#3B82F6",
+                              isActive: true,
+                            };
+                            const updated = { ...config, outcomes: [...config.outcomes, newO] };
+                            setConfig(updated);
+                            FormConfigService.saveConfig(updated);
+                            syncMobileFormConfigToCloud(updated, jobRolesList);
+                            setInlineOutcomeText("");
+                            showToast({ type: "success", title: "Disposition Added & Synced", message: `"${lbl}" added to Mobile Form!` });
+                          }}
+                          className="px-2.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-[11px] font-bold cursor-pointer"
+                        >
+                          + Add
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* 3. Job Role / Domain Needed */}
+                    <div className="bg-white rounded-2xl p-3 border border-slate-200 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-extrabold text-slate-800">💼 Job Role / Domain Needed</span>
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab("job_domains")}
+                          className="text-[10px] font-bold text-blue-600 hover:underline cursor-pointer"
+                        >
+                          Manage Roles ({jobRolesList.length}) →
+                        </button>
+                      </div>
+                      <input
+                        readOnly
+                        value="Type or select multiple roles (e.g. Data Analyst, Full Stack)..."
+                        className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-[11px] text-slate-400"
+                      />
+                    </div>
+
+                    {/* 4. Custom Fields (Live Edit / Delete / Add right inside Mobile Preview!) */}
+                    <div className="bg-white rounded-2xl p-3 border border-slate-200 space-y-2.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-extrabold text-slate-800">
+                          🧩 Custom Fields ({config.fields.filter((f) => f.isCustom && f.enabled).length})
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setIsAddingField(true)}
+                          className="text-[10px] px-2 py-0.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold cursor-pointer"
+                        >
+                          + Add Field
+                        </button>
+                      </div>
+
+                      {config.fields.filter((f) => f.isCustom && f.enabled).length === 0 ? (
+                        <p className="text-[11px] text-slate-400 italic py-1">
+                          No custom fields added yet. Click &ldquo;+ Add Field&rdquo; above to add a question (e.g. Notice Period, Expected CTC).
+                        </p>
+                      ) : (
+                        <div className="space-y-2.5">
+                          {config.fields
+                            .filter((f) => f.isCustom && f.enabled)
+                            .map((f) => (
+                              <div key={f.id} className="bg-slate-50 border border-slate-200 rounded-xl p-2.5 space-y-1.5">
+                                {editingFieldId === f.id ? (
+                                  <div className="space-y-2">
+                                    <input
+                                      type="text"
+                                      value={editingFieldLabel}
+                                      onChange={(e) => setEditingFieldLabel(e.target.value)}
+                                      placeholder="Field Label"
+                                      className="w-full px-2 py-1 bg-white border border-blue-300 rounded-lg text-[11px] font-bold"
+                                    />
+                                    {f.type === "select" && (
+                                      <input
+                                        type="text"
+                                        value={editingFieldOptions}
+                                        onChange={(e) => setEditingFieldOptions(e.target.value)}
+                                        placeholder="Comma-separated options"
+                                        className="w-full px-2 py-1 bg-white border border-blue-300 rounded-lg text-[11px]"
+                                      />
+                                    )}
+                                    <div className="flex justify-end gap-1.5">
+                                      <button
+                                        type="button"
+                                        onClick={() => setEditingFieldId(null)}
+                                        className="px-2 py-0.5 text-[10px] font-bold text-slate-600 bg-white border border-slate-200 rounded-md cursor-pointer"
+                                      >
+                                        Cancel
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          const lbl = editingFieldLabel.trim();
+                                          if (!lbl) return;
+                                          const opts =
+                                            f.type === "select"
+                                              ? editingFieldOptions.split(",").map((s) => s.trim()).filter(Boolean)
+                                              : f.options;
+                                          const updated = {
+                                            ...config,
+                                            fields: config.fields.map((item) =>
+                                              item.id === f.id
+                                                ? { ...item, label: lbl, placeholder: `Enter ${lbl}...`, options: opts }
+                                                : item
+                                            ),
+                                          };
+                                          setConfig(updated);
+                                          FormConfigService.saveConfig(updated);
+                                          syncMobileFormConfigToCloud(updated, jobRolesList);
+                                          setEditingFieldId(null);
+                                          showToast({ type: "success", title: "Field Updated & Synced" });
+                                        }}
+                                        className="px-2.5 py-0.5 text-[10px] font-bold text-white bg-blue-600 rounded-md cursor-pointer"
+                                      >
+                                        Save
+                                      </button>
+                                    </div>
+                                  </div>
+                                ) : (
+                                  <>
+                                    <div className="flex items-center justify-between">
+                                      <span className="text-[11px] font-bold text-slate-800">{f.label}</span>
+                                      <div className="flex items-center gap-1.5">
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setEditingFieldId(f.id);
+                                            setEditingFieldLabel(f.label);
+                                            setEditingFieldOptions((f.options || []).join(", "));
+                                          }}
+                                          className="text-[10px] font-bold text-blue-600 hover:underline cursor-pointer"
+                                        >
+                                          Edit
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => handleDeleteField(f.id)}
+                                          className="text-[10px] font-bold text-rose-600 hover:underline cursor-pointer"
+                                        >
+                                          Delete
+                                        </button>
+                                      </div>
+                                    </div>
+                                    {f.type === "select" && Array.isArray(f.options) && f.options.length > 0 ? (
+                                      <div className="flex flex-wrap gap-1">
+                                        {f.options.map((opt) => (
+                                          <span
+                                            key={opt}
+                                            className="px-2 py-0.5 bg-white border border-slate-200 rounded-lg text-[10px] font-semibold text-slate-600"
+                                          >
+                                            {opt}
+                                          </span>
+                                        ))}
+                                      </div>
+                                    ) : (
+                                      <input
+                                        readOnly
+                                        value={f.placeholder || `Enter ${f.label}...`}
+                                        className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-[11px] text-slate-400"
+                                      />
+                                    )}
+                                  </>
+                                )}
+                              </div>
+                            ))}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* 5. Discussion Remarks */}
+                    <div className="bg-white rounded-2xl p-3 border border-slate-200 space-y-1.5">
+                      <span className="text-[11px] font-extrabold text-slate-800 block">Discussion Remarks / Feedback</span>
+                      <div className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-[11px] text-slate-400">
+                        e.g. Candidate spoke with Muthumeena. Discussed job role, expected salary...
+                      </div>
                     </div>
                   </div>
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                      Enabled Form Questions:
-                    </label>
-                    <p className="text-[11px] text-slate-500">
-                      {config.fields.filter((f) => f.enabled).map((f) => f.label).join(" • ")}
-                    </p>
+
+                  {/* Mobile Footer */}
+                  <div className="bg-white border-t border-slate-200 px-4 py-3 flex items-center gap-2">
+                    <span className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-500">
+                      Skip
+                    </span>
+                    <span className="flex-1 text-center py-2 rounded-xl bg-blue-600 text-white text-xs font-bold">
+                      {previewCategory === "hr" ? "Save HR / Company Call →" : "Save Call to Profile →"}
+                    </span>
                   </div>
                 </div>
               </div>
