@@ -115,6 +115,8 @@ export const CallModal: React.FC<CallModalProps> = ({
   const [collegeName, setCollegeName] = useState("");
   const [notes, setNotes] = useState("");
   const [customReason, setCustomReason] = useState("");
+  const [dynamicFormConfig, setDynamicFormConfig] = useState<any>(null);
+  const [customFieldValues, setCustomFieldValues] = useState<Record<string, string>>({});
   const [nextFollowUpDate, setNextFollowUpDate] = useState("");
   const [nextFollowUpTime, setNextFollowUpTime] = useState("10:30 AM");
   const [submitting, setSubmitting] = useState(false);
@@ -173,6 +175,14 @@ export const CallModal: React.FC<CallModalProps> = ({
         setCallerName(s.callerName as StaffMember);
       }
     })();
+    ApiService.getCachedFormConfig().then((cfg) => {
+      if (cfg) setDynamicFormConfig(cfg);
+    });
+    if (visible) {
+      ApiService.fetchMobileFormConfig().then((cfg) => {
+        if (cfg) setDynamicFormConfig(cfg);
+      }).catch(() => {});
+    }
   }, [visible]);
 
   useEffect(() => {
@@ -204,6 +214,7 @@ export const CallModal: React.FC<CallModalProps> = ({
       setVacanciesCount("");
       setJobLocation("");
       setCustomReason("");
+      setCustomFieldValues({});
       setCourseInterested(editingCall ? cleanDomain(lead.courseInterested) : "");
       setPreferredDomain(editingCall ? savedDomain : "");
       setExperienceYears(editingCall ? (lead.experienceYears || "") : "");
@@ -240,19 +251,34 @@ export const CallModal: React.FC<CallModalProps> = ({
   }, [lead, visible, durationSeconds, startMs, endMs, isJobz, recordingPath]);
 
   const HR_DISPOSITIONS = ["Requirement Open", "Follow-up", "Not Hiring"] as const;
-  const activeDispositions = callCategory === "hr"
-    ? (HR_DISPOSITIONS as unknown as CallDisposition[])
-    : isJobz
-      ? JOBZ_DISPOSITIONS
-      : ADMISSION_DISPOSITIONS;
+  const activeDispositions = useMemo(() => {
+    if (callCategory === "hr") {
+      if (Array.isArray(dynamicFormConfig?.hrDispositions) && dynamicFormConfig.hrDispositions.length > 0) {
+        return dynamicFormConfig.hrDispositions as CallDisposition[];
+      }
+      return HR_DISPOSITIONS as unknown as CallDisposition[];
+    }
+    if (isJobz) {
+      if (Array.isArray(dynamicFormConfig?.candidateDispositions) && dynamicFormConfig.candidateDispositions.length > 0) {
+        return dynamicFormConfig.candidateDispositions as CallDisposition[];
+      }
+      return JOBZ_DISPOSITIONS;
+    }
+    return ADMISSION_DISPOSITIONS;
+  }, [callCategory, isJobz, dynamicFormConfig]);
   const isFirstTimeCaller = !lead?.callCount || lead.callCount === 0;
 
-  // Filtered Job Roles
+  // Filtered Job Roles (merged with Admin Settings dynamic job roles)
+  const mergedJobRoles = useMemo(() => {
+    const extra = Array.isArray(dynamicFormConfig?.jobRoles) ? dynamicFormConfig.jobRoles : [];
+    return Array.from(new Set([...extra, ...ALL_JOB_ROLES]));
+  }, [dynamicFormConfig]);
+
   const filteredDomains = useMemo(() => {
-    if (!domainQuery.trim()) return ALL_JOB_ROLES.slice(0, 8);
+    if (!domainQuery.trim()) return mergedJobRoles.slice(0, 8);
     const q = domainQuery.toLowerCase();
-    return ALL_JOB_ROLES.filter((r) => r.toLowerCase().includes(q)).slice(0, 10);
-  }, [domainQuery]);
+    return mergedJobRoles.filter((r) => r.toLowerCase().includes(q)).slice(0, 10);
+  }, [domainQuery, mergedJobRoles]);
 
   // Filtered Courses (Admission)
   const filteredCourses = useMemo(() => {
@@ -329,6 +355,9 @@ export const CallModal: React.FC<CallModalProps> = ({
         callCategory === "hr" && vacanciesCount.trim() ? `Vacancies: ${vacanciesCount.trim()}` : "",
         callCategory === "hr" && jobLocation.trim() ? `Location: ${jobLocation.trim()}` : "",
         customReason.trim() ? `Reason: ${customReason.trim()}` : "",
+        ...Object.entries(customFieldValues)
+          .filter(([, v]) => String(v || "").trim().length > 0)
+          .map(([label, v]) => `${label}: ${String(v).trim()}`),
         notes.trim(),
       ].filter(Boolean).join(" • "),
       remarks: [
@@ -337,6 +366,9 @@ export const CallModal: React.FC<CallModalProps> = ({
         callCategory === "hr" && vacanciesCount.trim() ? `Vacancies: ${vacanciesCount.trim()}` : "",
         callCategory === "hr" && jobLocation.trim() ? `Location: ${jobLocation.trim()}` : "",
         customReason.trim() ? `Reason: ${customReason.trim()}` : "",
+        ...Object.entries(customFieldValues)
+          .filter(([, v]) => String(v || "").trim().length > 0)
+          .map(([label, v]) => `${label}: ${String(v).trim()}`),
         notes.trim(),
       ].filter(Boolean).join(" • "),
       nextFollowUpDate: nextFollowUpDate ? nextFollowUpDate : undefined,
@@ -1243,6 +1275,47 @@ export const CallModal: React.FC<CallModalProps> = ({
                 </View>
               </View>
             )}
+
+            {/* Admin-Configured Dynamic Custom Form Fields */}
+            {Array.isArray(dynamicFormConfig?.customFields) &&
+              dynamicFormConfig.customFields
+                .filter((cf: any) => cf.enabled !== false && (cf.category === "both" || !cf.category || cf.category === callCategory))
+                .map((cf: any) => (
+                  <View key={cf.id} style={{ marginBottom: 10 }}>
+                    <Text style={styles.sectionLabel}>{cf.label}</Text>
+                    {cf.type === "chips" && Array.isArray(cf.options) && cf.options.length > 0 ? (
+                      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+                        {cf.options.map((opt: string) => {
+                          const active = customFieldValues[cf.label] === opt;
+                          return (
+                            <TouchableOpacity
+                              key={opt}
+                              style={[styles.chipSm, active && styles.chipActive]}
+                              onPress={() =>
+                                setCustomFieldValues((prev) => ({
+                                  ...prev,
+                                  [cf.label]: active ? "" : opt,
+                                }))
+                              }
+                            >
+                              <Text style={[styles.chipTextSm, active && styles.chipTextActive]}>{opt}</Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </View>
+                    ) : (
+                      <TextInput
+                        style={styles.input}
+                        placeholder={cf.placeholder || `Enter ${cf.label}...`}
+                        keyboardType={cf.type === "number" ? "numeric" : "default"}
+                        value={customFieldValues[cf.label] || ""}
+                        onChangeText={(txt) =>
+                          setCustomFieldValues((prev) => ({ ...prev, [cf.label]: txt }))
+                        }
+                      />
+                    )}
+                  </View>
+                ))}
 
             {/* Telecaller Notes / Feedback */}
             <Text style={styles.sectionLabel}>Discussion Remarks / Feedback</Text>

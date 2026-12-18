@@ -1,3 +1,4 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { CallRecord, CallDisposition, Lead } from "../types";
 import { StorageService } from "./storage";
 import { supabaseMobile, isSupabaseReady } from "./supabase";
@@ -1179,5 +1180,52 @@ export const ApiService = {
     const merged = Array.from(staffSet);
     await StorageService.saveStaffMembers(merged);
     return merged;
+  },
+
+  async getCachedFormConfig(): Promise<{
+    candidateDispositions?: string[];
+    hrDispositions?: string[];
+    jobRoles?: string[];
+    customFields?: Array<{
+      id: string;
+      label: string;
+      type: "text" | "number" | "chips";
+      category: "both" | "candidate" | "hr";
+      placeholder?: string;
+      options?: string[];
+      enabled: boolean;
+    }>;
+  } | null> {
+    try {
+      const raw = await AsyncStorage.getItem("@wegrow_mobile_form_config");
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  },
+
+  async fetchMobileFormConfig(): Promise<any | null> {
+    try {
+      if (isSupabaseReady() && supabaseMobile) {
+        const { data, error } = await supabaseMobile
+          .from("jobz_leads")
+          .select("college_name")
+          .eq("id", "SYS-FORM-CONFIG")
+          .maybeSingle();
+        if (!error && data?.college_name) {
+          const parsed = JSON.parse(data.college_name);
+          await AsyncStorage.setItem("@wegrow_mobile_form_config", JSON.stringify(parsed));
+          return parsed;
+        }
+      }
+      const baseUrl = await ApiService.getBaseUrl();
+      const res = await fetch(`${baseUrl}/api/form-config`);
+      const json = await res.json();
+      if (json?.success && json?.config) {
+        await AsyncStorage.setItem("@wegrow_mobile_form_config", JSON.stringify(json.config));
+        return json.config;
+      }
+    } catch {}
+    return await ApiService.getCachedFormConfig();
   },
 };

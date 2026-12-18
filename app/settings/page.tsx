@@ -57,6 +57,12 @@ export default function SettingsPage() {
     toggleUserFreeze,
   } = useCRM();
 
+  const isAdminOrOwner =
+    activeUserRole === "Owner" ||
+    activeUserRole === "Owner / MD" ||
+    activeUserRole === "Admin" ||
+    activeUserRole.includes("Admin");
+
   const [activeTab, setActiveTab] = useState<
     | "postcall_form"
     | "company"
@@ -65,7 +71,13 @@ export default function SettingsPage() {
     | "calling"
     | "security"
     | "notifications"
-  >("postcall_form");
+  >(isAdminOrOwner ? "postcall_form" : "security");
+
+  useEffect(() => {
+    if (!isAdminOrOwner && (activeTab === "postcall_form" || activeTab === "job_domains" || activeTab === "pipeline")) {
+      setActiveTab("security");
+    }
+  }, [isAdminOrOwner, activeTab]);
 
   // Personal Password Change State
   const [myOldPassword, setMyOldPassword] = useState("");
@@ -147,7 +159,58 @@ export default function SettingsPage() {
       const storedStages = localStorage.getItem("wegrow_custom_pipeline_stages");
       if (storedStages) setPipelineStages(JSON.parse(storedStages));
     } catch {}
+    fetch("/api/form-config", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((res) => {
+        if (res?.success && res?.config) {
+          if (Array.isArray(res.config.jobRoles) && res.config.jobRoles.length > 0) {
+            setJobRolesList(res.config.jobRoles);
+          }
+          if (Array.isArray(res.config.customFields) && res.config.customFields.length > 0) {
+            setConfig((prev) => {
+              const nonCustom = prev.fields.filter((f) => !f.id.startsWith("custom_"));
+              const cloudCustom: PostCallFormField[] = res.config.customFields.map((cf: any) => ({
+                id: cf.id,
+                label: cf.label,
+                type: cf.type === "chips" ? "select" : cf.type === "number" ? "number" : "text",
+                required: false,
+                enabled: cf.enabled !== false,
+                options: cf.options,
+                placeholder: cf.placeholder || `Enter ${cf.label}...`,
+                isCustom: true,
+              }));
+              return { ...prev, fields: [...nonCustom, ...cloudCustom] };
+            });
+          }
+        }
+      })
+      .catch(() => {});
   }, []);
+
+  const syncMobileFormConfigToCloud = (nextConfig: PostCallFormConfig, nextRoles: string[]) => {
+    const activeOutcomes = nextConfig.outcomes.filter((o) => o.isActive).map((o) => o.label);
+    const customFields = nextConfig.fields
+      .filter((f) => f.id.startsWith("custom_"))
+      .map((f) => ({
+        id: f.id,
+        label: f.label,
+        type: f.type === "select" ? "chips" : f.type === "number" ? "number" : "text",
+        category: "both",
+        placeholder: f.placeholder || `Enter ${f.label}...`,
+        options: f.options,
+        enabled: f.enabled,
+      }));
+    fetch("/api/form-config", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        candidateDispositions: activeOutcomes.length >= 2 ? activeOutcomes : undefined,
+        hrDispositions: Array.from(new Set(["Requirement Open", ...activeOutcomes, "Not Hiring"])),
+        jobRoles: nextRoles,
+        customFields,
+      }),
+    }).catch(() => {});
+  };
 
   const handleAddJobRole = (e: React.FormEvent) => {
     e.preventDefault();
@@ -162,9 +225,10 @@ export default function SettingsPage() {
     try {
       localStorage.setItem("wegrow_custom_job_domains", JSON.stringify(updated));
     } catch {}
+    syncMobileFormConfigToCloud(config, updated);
     setNewJobRoleName("");
     setIsAddingJobRole(false);
-    showToast({ type: "success", title: "Job Role Created", message: `Added "${trimmed}" to candidate domains.` });
+    showToast({ type: "success", title: "Job Role Created", message: `Added "${trimmed}" & synced to Mobile App!` });
   };
 
   const handleDeleteJobRole = (role: string) => {
@@ -173,7 +237,8 @@ export default function SettingsPage() {
     try {
       localStorage.setItem("wegrow_custom_job_domains", JSON.stringify(updated));
     } catch {}
-    showToast({ type: "info", title: "Job Role Removed", message: `Removed "${role}".` });
+    syncMobileFormConfigToCloud(config, updated);
+    showToast({ type: "info", title: "Job Role Removed", message: `Removed "${role}" & synced to Mobile App.` });
   };
 
   const handleAddPipelineStage = (e: React.FormEvent) => {
@@ -250,10 +315,11 @@ export default function SettingsPage() {
 
   const handleSaveConfig = () => {
     FormConfigService.saveConfig(config);
+    syncMobileFormConfigToCloud(config, jobRolesList);
     showToast({
       type: "success",
-      title: "Form Configuration Saved",
-      message: "Post-call disposition options & form fields updated in real time!",
+      title: "Form Configuration Synced",
+      message: "Post-call options, custom fields & roles synced to Mobile App!",
     });
   };
 
@@ -267,6 +333,7 @@ export default function SettingsPage() {
     };
     setConfig(updated);
     FormConfigService.saveConfig(updated);
+    syncMobileFormConfigToCloud(updated, jobRolesList);
   };
 
   const handleDeleteOutcome = (id: string) => {
@@ -280,7 +347,8 @@ export default function SettingsPage() {
     };
     setConfig(updated);
     FormConfigService.saveConfig(updated);
-    showToast({ type: "info", title: "Outcome Removed" });
+    syncMobileFormConfigToCloud(updated, jobRolesList);
+    showToast({ type: "info", title: "Outcome Removed & Synced" });
   };
 
   const handleAddOutcome = (e: React.FormEvent) => {
@@ -302,10 +370,11 @@ export default function SettingsPage() {
     };
     setConfig(updated);
     FormConfigService.saveConfig(updated);
+    syncMobileFormConfigToCloud(updated, jobRolesList);
 
     setNewOutcomeName("");
     setIsAddingOutcome(false);
-    showToast({ type: "success", title: "Outcome Added", message: `${newOutcome.label} added to post-call options.` });
+    showToast({ type: "success", title: "Outcome Added & Synced", message: `${newOutcome.label} synced to Mobile App.` });
   };
 
   // Field handlers
@@ -318,6 +387,7 @@ export default function SettingsPage() {
     };
     setConfig(updated);
     FormConfigService.saveConfig(updated);
+    syncMobileFormConfigToCloud(updated, jobRolesList);
   };
 
   const handleToggleRequired = (id: string) => {
@@ -329,6 +399,7 @@ export default function SettingsPage() {
     };
     setConfig(updated);
     FormConfigService.saveConfig(updated);
+    syncMobileFormConfigToCloud(updated, jobRolesList);
   };
 
   const handleDeleteField = (id: string) => {
@@ -338,7 +409,8 @@ export default function SettingsPage() {
     };
     setConfig(updated);
     FormConfigService.saveConfig(updated);
-    showToast({ type: "info", title: "Field Removed" });
+    syncMobileFormConfigToCloud(updated, jobRolesList);
+    showToast({ type: "info", title: "Field Removed & Synced" });
   };
 
   const handleAddField = (e: React.FormEvent) => {
@@ -367,12 +439,13 @@ export default function SettingsPage() {
     };
     setConfig(updated);
     FormConfigService.saveConfig(updated);
+    syncMobileFormConfigToCloud(updated, jobRolesList);
 
     setNewFieldLabel("");
     setNewFieldOptions("");
     setNewFieldRequired(false);
     setIsAddingField(false);
-    showToast({ type: "success", title: "Field Added", message: `${newF.label} added to post-call form.` });
+    showToast({ type: "success", title: "Field Added & Synced", message: `${newF.label} synced to Mobile App.` });
   };
 
   return (
@@ -407,9 +480,13 @@ export default function SettingsPage() {
         {/* Navigation Tabs (3 Cols) */}
         <div className="lg:col-span-3 bg-white rounded-2xl p-2 border border-slate-200/90 shadow-xs h-fit space-y-1 text-xs">
           {[
-            { id: "postcall_form", label: "Post-Call Form Builder", icon: SlidersHorizontal, badge: "Custom Form" },
-            { id: "job_domains", label: "Job Roles & Domains", icon: Briefcase, badge: "Roles" },
-            { id: "pipeline", label: "Placement Pipeline Stages", icon: Layers },
+            ...(isAdminOrOwner
+              ? [
+                  { id: "postcall_form", label: "Post-Call Form Builder", icon: SlidersHorizontal, badge: "Mobile Sync" },
+                  { id: "job_domains", label: "Job Roles & Domains", icon: Briefcase, badge: "Roles" },
+                  { id: "pipeline", label: "Placement Pipeline Stages", icon: Layers },
+                ]
+              : []),
             { id: "security", label: "Staff Passwords & Security", icon: KeyRound, badge: "Passwords" },
           ].map((item) => {
             const Icon = item.icon;
