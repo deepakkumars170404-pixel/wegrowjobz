@@ -27,7 +27,7 @@ export interface MobileFormConfig {
   updatedAt: string;
 }
 
-export const DEFAULT_MOBILE_FORM_CONFIG: MobileFormConfig = {
+const DEFAULT_MOBILE_FORM_CONFIG: MobileFormConfig = {
   candidateDispositions: [
     "Interested",
     "Not Interested",
