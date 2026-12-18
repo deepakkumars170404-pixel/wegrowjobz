@@ -212,7 +212,9 @@ export const CallModal: React.FC<CallModalProps> = ({
       setCallCategory("candidate");
       setCompanyName("");
       setVacanciesCount("");
-      setJobLocation("");
+      const rawCity = String(lead.currentCity || (lead as any).city || "").trim();
+      const validCity = rawCity && !/^(tamil nadu|india|unknown|n\/a|-)$/i.test(rawCity) ? rawCity : "";
+      setJobLocation(validCity);
       setCustomReason("");
       setCustomFieldValues({});
       setCourseInterested(editingCall ? cleanDomain(lead.courseInterested) : "");
