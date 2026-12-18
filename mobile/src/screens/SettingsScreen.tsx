@@ -114,53 +114,38 @@ export const SettingsScreen: React.FC = () => {
         <Text style={styles.headerSubtitle}>Staff Profile, Safety Guard & Sync Management</Text>
       </View>
 
-      {/* Telecaller Identity */}
+      {/* Telecaller Identity (Locked to Punched-In Staff) */}
       <View style={styles.card}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 8 }}>
           <User size={15} color="#2563EB" />
-          <Text style={styles.label}>TELECALLER NAME (SELECT OR TYPE)</Text>
+          <Text style={styles.label}>LOGGED IN TELECALLER</Text>
         </View>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
-          {staffList.map((staff) => {
-            const isSel = callerName === staff;
-            return (
-              <TouchableOpacity
-                key={staff}
-                style={{
-                  paddingVertical: 8,
-                  paddingHorizontal: 14,
-                  borderRadius: 10,
-                  backgroundColor: isSel ? "#2563EB" : "#F1F5F9",
-                  borderWidth: 1.5,
-                  borderColor: isSel ? "#1D4ED8" : "#CBD5E1",
-                  flexDirection: "row",
-                  alignItems: "center",
-                  gap: 6,
-                  shadowColor: isSel ? "#2563EB" : "transparent",
-                  shadowOffset: { width: 0, height: 2 },
-                  shadowOpacity: isSel ? 0.25 : 0,
-                  shadowRadius: 4,
-                  elevation: isSel ? 3 : 0,
-                }}
-                onPress={() => setCallerName(staff)}
-                activeOpacity={0.7}
-              >
-                {isSel && <Check size={14} color="#FFFFFF" strokeWidth={3} />}
-                <Text
-                  style={{
-                    fontSize: 13,
-                    fontWeight: isSel ? "800" : "700",
-                    color: isSel ? "#FFFFFF" : "#0F172A",
-                  }}
-                >
-                  {staff === "Muthumeena" ? "Muthumeena" : staff}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
+        <View
+          style={{
+            paddingVertical: 10,
+            paddingHorizontal: 14,
+            borderRadius: 12,
+            backgroundColor: "#EFF6FF",
+            borderWidth: 1.5,
+            borderColor: "#93C5FD",
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "space-between",
+            marginBottom: 8,
+          }}
+        >
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <Check size={16} color="#1D4ED8" strokeWidth={3} />
+            <Text style={{ fontSize: 14, fontWeight: "800", color: "#1E3A8A" }}>
+              {callerName}
+            </Text>
+          </View>
+          <Text style={{ fontSize: 11, fontWeight: "700", color: "#2563EB" }}>
+            🔒 Active Session
+          </Text>
         </View>
         <Text style={styles.helpText}>
-          Selected staff name is automatically tagged on all your calls.
+          Locked to the punched-in telecaller. To switch account, tap Punch Out at the top.
         </Text>
       </View>
 
