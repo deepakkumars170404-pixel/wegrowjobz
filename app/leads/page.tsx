@@ -943,14 +943,19 @@ export default function LeadsPage() {
                             <span className="text-[11px] text-slate-500 font-mono">
                               {lead.phone}
                             </span>
+                            {(lead as any).qualification && (
+                              <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200/80 text-[10px] font-bold">
+                                🎓 {(lead as any).qualification}
+                              </span>
+                            )}
+                            {lead.city && (
+                              <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200 text-[10px] font-semibold">
+                                📍 {lead.city}
+                              </span>
+                            )}
                             {(lead as any).collegeName && (
                               <span className="text-[10px] text-slate-400 truncate max-w-[160px]" title={(lead as any).collegeName}>
                                 • {(lead as any).collegeName}
-                              </span>
-                            )}
-                            {lead.city && !(lead as any).collegeName && (
-                              <span className="text-[10px] text-slate-400">
-                                • {lead.city}
                               </span>
                             )}
                           </div>

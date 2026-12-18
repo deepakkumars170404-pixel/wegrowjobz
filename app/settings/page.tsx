@@ -137,6 +137,7 @@ export default function SettingsPage() {
 
   // Full-Size Mobile Form Preview & Inline Editor State
   const [previewCategory, setPreviewCategory] = useState<"candidate" | "hr">("candidate");
+  const [isFullFormPreview, setIsFullFormPreview] = useState(false);
   const [inlineOutcomeText, setInlineOutcomeText] = useState("");
   const [editingFieldId, setEditingFieldId] = useState<string | null>(null);
   const [editingFieldLabel, setEditingFieldLabel] = useState("");
@@ -840,9 +841,19 @@ export default function SettingsPage() {
                       Exact Mobile View
                     </span>
                   </div>
-                  <span className="text-[11px] text-slate-500">
-                    Add, Edit, or Remove items directly below — auto-syncs to Telecaller Mobile App!
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setIsFullFormPreview((v) => !v)}
+                      className={`px-3 py-1.5 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${
+                        isFullFormPreview
+                          ? "bg-blue-600 text-white border-blue-600 shadow-xs"
+                          : "bg-white text-blue-700 border-blue-300 hover:bg-blue-50"
+                      }`}
+                    >
+                      {isFullFormPreview ? "Compact Scroll View" : "Show Full Form (One Page)"}
+                    </button>
+                  </div>
                 </div>
 
                 {/* Phone Frame */}
@@ -859,7 +870,7 @@ export default function SettingsPage() {
                   </div>
 
                   {/* Mobile Scrollable Body */}
-                  <div className="p-4 space-y-4 bg-[#F8FAFC] text-xs max-h-[680px] overflow-y-auto">
+                  <div className={`p-4 space-y-4 bg-[#F8FAFC] text-xs ${isFullFormPreview ? "" : "max-h-[680px] overflow-y-auto"}`}>
                     {/* 1. Candidate vs Company / HR Toggle */}
                     <div className="bg-white rounded-2xl p-3 border border-slate-200 space-y-2.5">
                       <div className="flex bg-slate-100 p-1 rounded-xl">
@@ -928,6 +939,22 @@ export default function SettingsPage() {
                             <input
                               readOnly
                               value="9876543210"
+                              className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-[11px] text-slate-400"
+                            />
+                          </div>
+                          <div>
+                            <span className="text-[10px] font-bold text-slate-500 block mb-0.5">Educational Qualification</span>
+                            <input
+                              readOnly
+                              value="e.g. B.E, B.Sc, MBA"
+                              className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-[11px] text-slate-400"
+                            />
+                          </div>
+                          <div>
+                            <span className="text-[10px] font-bold text-slate-500 block mb-0.5">Location / City</span>
+                            <input
+                              readOnly
+                              value="e.g. Chennai, Madurai"
                               className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-[11px] text-slate-400"
                             />
                           </div>

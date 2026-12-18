@@ -346,6 +346,7 @@ export const CallModal: React.FC<CallModalProps> = ({
       qualification,
       passedOutYear,
       collegeName,
+      ...((jobLocation.trim()) ? { city: jobLocation.trim() } : {}),
       callStartTime: startTimeStr,
       callEndTime: endTimeStr,
       callType: editingCall?.callType || callType,
@@ -353,7 +354,7 @@ export const CallModal: React.FC<CallModalProps> = ({
         !editingCall && callType === "MISSED" ? "[MISSED]" : !editingCall && callType === "INCOMING" ? "[INCOMING]" : "",
         callCategory === "hr" ? "[HR / Company]" : "",
         callCategory === "hr" && vacanciesCount.trim() ? `Vacancies: ${vacanciesCount.trim()}` : "",
-        callCategory === "hr" && jobLocation.trim() ? `Location: ${jobLocation.trim()}` : "",
+        jobLocation.trim() ? `Location: ${jobLocation.trim()}` : "",
         customReason.trim() ? `Reason: ${customReason.trim()}` : "",
         ...Object.entries(customFieldValues)
           .filter(([, v]) => String(v || "").trim().length > 0)
@@ -364,7 +365,7 @@ export const CallModal: React.FC<CallModalProps> = ({
         !editingCall && callType === "MISSED" ? "[MISSED]" : !editingCall && callType === "INCOMING" ? "[INCOMING]" : "",
         callCategory === "hr" ? "[HR / Company]" : "",
         callCategory === "hr" && vacanciesCount.trim() ? `Vacancies: ${vacanciesCount.trim()}` : "",
-        callCategory === "hr" && jobLocation.trim() ? `Location: ${jobLocation.trim()}` : "",
+        jobLocation.trim() ? `Location: ${jobLocation.trim()}` : "",
         customReason.trim() ? `Reason: ${customReason.trim()}` : "",
         ...Object.entries(customFieldValues)
           .filter(([, v]) => String(v || "").trim().length > 0)
@@ -597,6 +598,31 @@ export const CallModal: React.FC<CallModalProps> = ({
                   />
                 </View>
               </View>
+
+              {callCategory !== "hr" && (
+                <View style={{ flexDirection: "row", gap: 10, marginTop: 8 }}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.fieldLabel}>Educational Qualification</Text>
+                    <TextInput
+                      style={styles.inputSm}
+                      value={qualification}
+                      onChangeText={setQualification}
+                      placeholder="e.g. B.E, B.Sc, MBA"
+                      placeholderTextColor="#94A3B8"
+                    />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.fieldLabel}>Location / City</Text>
+                    <TextInput
+                      style={styles.inputSm}
+                      value={jobLocation}
+                      onChangeText={setJobLocation}
+                      placeholder="e.g. Chennai, Madurai"
+                      placeholderTextColor="#94A3B8"
+                    />
+                  </View>
+                </View>
+              )}
             </View>
 
             {/* Quick 1-Click WhatsApp Follow-up button */}

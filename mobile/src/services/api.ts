@@ -513,6 +513,7 @@ export const ApiService = {
           qualification: record.qualification || null,
           passed_out_year: record.passedOutYear || null,
           college_name: record.collegeName || null,
+          ...((record as any).city ? { city: (record as any).city } : {}),
           next_follow_up_date: record.nextFollowUpDate || null,
           next_follow_up_time: record.nextFollowUpTime || null,
           updated_at: new Date().toISOString(),
@@ -547,6 +548,7 @@ export const ApiService = {
           qualification: record.qualification || null,
           passed_out_year: record.passedOutYear || null,
           college_name: record.collegeName || null,
+          ...((record as any).city ? { city: (record as any).city } : {}),
           remarks: combinedRemarks,
         };
 
