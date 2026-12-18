@@ -19,11 +19,23 @@ export interface DynamicCustomField {
   enabled: boolean;
 }
 
+const DEFAULT_SECTION_ORDER = [
+  "identity",
+  "disposition",
+  "roles",
+  "experience",
+  "followup",
+  "customFields",
+  "notes",
+];
+
 export interface MobileFormConfig {
   candidateDispositions: string[];
   hrDispositions: string[];
   jobRoles: string[];
   customFields: DynamicCustomField[];
+  sectionOrder?: string[];
+  hiddenSections?: string[];
   updatedAt: string;
 }
 
@@ -47,6 +59,8 @@ const DEFAULT_MOBILE_FORM_CONFIG: MobileFormConfig = {
   ],
   jobRoles: [],
   customFields: [],
+  sectionOrder: DEFAULT_SECTION_ORDER,
+  hiddenSections: [],
   updatedAt: new Date(0).toISOString(),
 };
 
@@ -89,6 +103,11 @@ export async function GET() {
           : DEFAULT_MOBILE_FORM_CONFIG.hrDispositions,
       jobRoles: Array.isArray(parsed.jobRoles) ? parsed.jobRoles : [],
       customFields: Array.isArray(parsed.customFields) ? parsed.customFields : [],
+      sectionOrder:
+        Array.isArray(parsed.sectionOrder) && parsed.sectionOrder.length > 0
+          ? parsed.sectionOrder
+          : DEFAULT_SECTION_ORDER,
+      hiddenSections: Array.isArray(parsed.hiddenSections) ? parsed.hiddenSections : [],
       updatedAt: parsed.updatedAt || data.updated_at || new Date().toISOString(),
     };
 
@@ -126,6 +145,11 @@ export async function POST(request: Request) {
         ? body.jobRoles.map((s: any) => String(s).trim()).filter(Boolean)
         : [],
       customFields: Array.isArray(body.customFields) ? body.customFields : [],
+      sectionOrder:
+        Array.isArray(body.sectionOrder) && body.sectionOrder.length > 0
+          ? body.sectionOrder
+          : DEFAULT_SECTION_ORDER,
+      hiddenSections: Array.isArray(body.hiddenSections) ? body.hiddenSections : [],
       updatedAt: nowIso,
     };
 

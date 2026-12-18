@@ -502,6 +502,17 @@ export const CallModal: React.FC<CallModalProps> = ({
               </View>
             )}
 
+            {(() => {
+              const DEFAULT_ORDER = ["identity", "disposition", "roles", "experience", "followup", "customFields", "notes"];
+              const rawOrder: string[] = Array.isArray(dynamicFormConfig?.sectionOrder) && dynamicFormConfig.sectionOrder.length > 0
+                ? dynamicFormConfig.sectionOrder
+                : DEFAULT_ORDER;
+              const order = [...rawOrder, ...DEFAULT_ORDER.filter((s) => !rawOrder.includes(s))];
+              const hidden = new Set<string>(Array.isArray(dynamicFormConfig?.hiddenSections) ? dynamicFormConfig.hiddenSections : []);
+              return order.filter((id) => !hidden.has(id)).map((secId) => (
+                <React.Fragment key={secId}>
+            {secId === "identity" && (
+              <>
             {/* Candidate vs HR Switch (shown when attended or expanded) */}
             {(durationSec > 0 || showMoreDetails) && (
               <View style={{ marginBottom: 10 }}>
@@ -720,7 +731,11 @@ export const CallModal: React.FC<CallModalProps> = ({
               <MessageSquare size={16} color="#FFFFFF" />
               <Text style={styles.waBtnText}>Send WhatsApp Follow-up Message</Text>
             </TouchableOpacity>
+              </>
+            )}
 
+            {secId === "disposition" && (
+              <>
             {/* Disposition Selector */}
             <Text style={styles.sectionLabel}>Call Disposition / Status</Text>
             <View style={styles.chipsContainer}>
@@ -758,7 +773,11 @@ export const CallModal: React.FC<CallModalProps> = ({
                 </Text>
               </TouchableOpacity>
             )}
+              </>
+            )}
 
+            {secId === "roles" && (
+              <>
             {/* Job Fields (Jobz Mode - Attended or Expanded) */}
             {(durationSec > 0 || showMoreDetails) && (isJobz ? (
               <View style={styles.jobzSection}>
@@ -876,44 +895,6 @@ export const CallModal: React.FC<CallModalProps> = ({
                     </ScrollView>
                   </View>
                 )}
-
-                <View style={styles.sectionHeaderBox}>
-                  <Clock size={16} color={THEME.colors.primary} />
-                  <Text style={styles.sectionLabel}>Prior Work Experience</Text>
-                </View>
-                <View style={styles.chipsContainer}>
-                  {EXPERIENCE_LEVELS.map((exp) => {
-                    const active = experienceYears === exp;
-                    return (
-                      <TouchableOpacity
-                        key={exp}
-                        onPress={() => setExperienceYears(active ? "" : exp)}
-                        style={[styles.chipSm, active && styles.chipActive]}
-                      >
-                        <Text style={[styles.chipTextSm, active && styles.chipTextActive]}>{exp}</Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-
-                <View style={styles.sectionHeaderBox}>
-                  <DollarSign size={16} color={THEME.colors.primary} />
-                  <Text style={styles.sectionLabel}>Expected CTC / Salary</Text>
-                </View>
-                <View style={styles.chipsContainer}>
-                  {SALARY_RANGES.map((sal) => {
-                    const active = expectedSalary === sal;
-                    return (
-                      <TouchableOpacity
-                        key={sal}
-                        onPress={() => setExpectedSalary(active ? "" : sal)}
-                        style={[styles.chipSm, active && styles.chipActive]}
-                      >
-                        <Text style={[styles.chipTextSm, active && styles.chipTextActive]}>{sal}</Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
               </View>
             ) : (
               /* Course Interested (Admission Mode) */
@@ -969,7 +950,53 @@ export const CallModal: React.FC<CallModalProps> = ({
                 )}
               </View>
             ))}
+              </>
+            )}
 
+            {secId === "experience" && isJobz && (durationSec > 0 || showMoreDetails) && (
+              <View style={styles.jobzSection}>
+                <View style={styles.sectionHeaderBox}>
+                  <Clock size={16} color={THEME.colors.primary} />
+                  <Text style={styles.sectionLabel}>Prior Work Experience</Text>
+                </View>
+                <View style={styles.chipsContainer}>
+                  {EXPERIENCE_LEVELS.map((exp) => {
+                    const active = experienceYears === exp;
+                    return (
+                      <TouchableOpacity
+                        key={exp}
+                        onPress={() => setExperienceYears(active ? "" : exp)}
+                        style={[styles.chipSm, active && styles.chipActive]}
+                      >
+                        <Text style={[styles.chipTextSm, active && styles.chipTextActive]}>{exp}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+
+                <View style={styles.sectionHeaderBox}>
+                  <DollarSign size={16} color={THEME.colors.primary} />
+                  <Text style={styles.sectionLabel}>Expected CTC / Salary</Text>
+                </View>
+                <View style={styles.chipsContainer}>
+                  {SALARY_RANGES.map((sal) => {
+                    const active = expectedSalary === sal;
+                    return (
+                      <TouchableOpacity
+                        key={sal}
+                        onPress={() => setExpectedSalary(active ? "" : sal)}
+                        style={[styles.chipSm, active && styles.chipActive]}
+                      >
+                        <Text style={[styles.chipTextSm, active && styles.chipTextActive]}>{sal}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </View>
+            )}
+
+            {secId === "followup" && (
+              <>
             {/* Simple Next Follow-up (Shown cleanly when Follow-up selected or Attended/Expanded) */}
             {(disposition === "Follow-up" || durationSec > 0 || showMoreDetails) && (
             <View style={styles.scheduleBox}>
@@ -1062,7 +1089,11 @@ export const CallModal: React.FC<CallModalProps> = ({
                 </View>
               </View>
             )}
+              </>
+            )}
 
+            {secId === "customFields" && (
+              <>
             {/* Admin-Configured Dynamic Custom Form Fields */}
             {Array.isArray(dynamicFormConfig?.customFields) &&
               dynamicFormConfig.customFields
@@ -1103,7 +1134,11 @@ export const CallModal: React.FC<CallModalProps> = ({
                     )}
                   </View>
                 ))}
+              </>
+            )}
 
+            {secId === "notes" && (
+              <>
             {/* Telecaller Notes / Feedback */}
             <Text style={styles.sectionLabel}>Discussion Remarks / Feedback</Text>
             <TextInput
@@ -1114,6 +1149,11 @@ export const CallModal: React.FC<CallModalProps> = ({
               value={notes}
               onChangeText={setNotes}
             />
+              </>
+            )}
+                </React.Fragment>
+              ));
+            })()}
           </ScrollView>
 
           {/* Footer Action Buttons: Skip & Save Call to Profile */}

@@ -142,6 +142,20 @@ export default function SettingsPage() {
   const [editingFieldId, setEditingFieldId] = useState<string | null>(null);
   const [editingFieldLabel, setEditingFieldLabel] = useState("");
   const [editingFieldOptions, setEditingFieldOptions] = useState("");
+  const [sectionOrder, setSectionOrder] = useState<string[]>([
+    "identity",
+    "disposition",
+    "roles",
+    "experience",
+    "followup",
+    "customFields",
+    "notes",
+  ]);
+  const [hiddenSections, setHiddenSections] = useState<string[]>([]);
+  const [draggedSectionId, setDraggedSectionId] = useState<string | null>(null);
+  const [droppedToolType, setDroppedToolType] = useState<"text" | "number" | "select" | null>(null);
+  const [droppedToolLabel, setDroppedToolLabel] = useState("");
+  const [droppedToolOptions, setDroppedToolOptions] = useState("");
 
   // Company Profile State
   const [companyName, setCompanyName] = useState("WeGrow Jobz");
@@ -174,6 +188,12 @@ export default function SettingsPage() {
           if (Array.isArray(res.config.jobRoles) && res.config.jobRoles.length > 0) {
             setJobRolesList(res.config.jobRoles);
           }
+          if (Array.isArray(res.config.sectionOrder) && res.config.sectionOrder.length > 0) {
+            setSectionOrder(res.config.sectionOrder);
+          }
+          if (Array.isArray(res.config.hiddenSections)) {
+            setHiddenSections(res.config.hiddenSections);
+          }
           if (Array.isArray(res.config.customFields) && res.config.customFields.length > 0) {
             setConfig((prev) => {
               const nonCustom = prev.fields.filter((f) => !f.id.startsWith("custom_"));
@@ -195,7 +215,12 @@ export default function SettingsPage() {
       .catch(() => {});
   }, []);
 
-  const syncMobileFormConfigToCloud = (nextConfig: PostCallFormConfig, nextRoles: string[]) => {
+  const syncMobileFormConfigToCloud = (
+    nextConfig: PostCallFormConfig,
+    nextRoles: string[],
+    nextOrder: string[] = sectionOrder,
+    nextHidden: string[] = hiddenSections
+  ) => {
     const activeOutcomes = nextConfig.outcomes.filter((o) => o.isActive).map((o) => o.label);
     const customFields = nextConfig.fields
       .filter((f) => f.id.startsWith("custom_"))
@@ -216,8 +241,48 @@ export default function SettingsPage() {
         hrDispositions: Array.from(new Set(["Requirement Open", ...activeOutcomes, "Not Hiring"])),
         jobRoles: nextRoles,
         customFields,
+        sectionOrder: nextOrder,
+        hiddenSections: nextHidden,
       }),
     }).catch(() => {});
+  };
+
+  const handleMoveSection = (secId: string, dir: -1 | 1) => {
+    const idx = sectionOrder.indexOf(secId);
+    if (idx < 0) return;
+    const targetIdx = idx + dir;
+    if (targetIdx < 0 || targetIdx >= sectionOrder.length) return;
+    const next = [...sectionOrder];
+    [next[idx], next[targetIdx]] = [next[targetIdx], next[idx]];
+    setSectionOrder(next);
+    syncMobileFormConfigToCloud(config, jobRolesList, next, hiddenSections);
+    showToast({ type: "success", title: "Section Order Updated & Synced" });
+  };
+
+  const handleDropReorderSection = (targetSecId: string) => {
+    if (!draggedSectionId || draggedSectionId === targetSecId) return;
+    const fromIdx = sectionOrder.indexOf(draggedSectionId);
+    const toIdx = sectionOrder.indexOf(targetSecId);
+    if (fromIdx < 0 || toIdx < 0) return;
+    const next = [...sectionOrder];
+    const [moved] = next.splice(fromIdx, 1);
+    next.splice(toIdx, 0, moved);
+    setSectionOrder(next);
+    setDraggedSectionId(null);
+    syncMobileFormConfigToCloud(config, jobRolesList, next, hiddenSections);
+    showToast({ type: "success", title: "Section Reordered & Synced to Mobile!" });
+  };
+
+  const handleToggleHideSection = (secId: string) => {
+    const nextHidden = hiddenSections.includes(secId)
+      ? hiddenSections.filter((s) => s !== secId)
+      : [...hiddenSections, secId];
+    setHiddenSections(nextHidden);
+    syncMobileFormConfigToCloud(config, jobRolesList, sectionOrder, nextHidden);
+    showToast({
+      type: "info",
+      title: hiddenSections.includes(secId) ? "Section Restored & Synced" : "Section Hidden in Mobile Form",
+    });
   };
 
   const handleAddJobRole = (e: React.FormEvent) => {
@@ -856,8 +921,85 @@ export default function SettingsPage() {
                   </div>
                 </div>
 
-                {/* Phone Frame */}
-                <div className="bg-white rounded-3xl border-4 border-slate-800 shadow-xl overflow-hidden max-w-lg mx-auto">
+                <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+                  {/* Left: Drag & Drop Toolbox + Hidden Sections */}
+                  <div className="xl:col-span-4 space-y-4">
+                    <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs space-y-3">
+                      <div>
+                        <h4 className="text-xs font-extrabold text-slate-900">🧲 Drag &amp; Drop Field Toolbox</h4>
+                        <p className="text-[11px] text-slate-500 mt-0.5">
+                          Drag any field below &amp; drop into the Phone Form (or click +) to add!
+                        </p>
+                      </div>
+                      <div className="space-y-2">
+                        {[
+                          { type: "text" as const, icon: "📝", title: "Text Input Field", desc: "e.g. Current City, Skills" },
+                          { type: "number" as const, icon: "🔢", title: "Number Input Field", desc: "e.g. Expected CTC, Notice Days" },
+                          { type: "select" as const, icon: "🏷️", title: "Option Chips / Dropdown", desc: "e.g. Immediate, 15 Days, 1 Month" },
+                        ].map((tool) => (
+                          <div
+                            key={tool.type}
+                            draggable
+                            onDragStart={(e) => {
+                              e.dataTransfer.setData("toolType", tool.type);
+                              setDraggedSectionId(null);
+                            }}
+                            onClick={() => {
+                              setDroppedToolType(tool.type);
+                              setDroppedToolLabel("");
+                              setDroppedToolOptions("");
+                            }}
+                            className="flex items-center justify-between p-2.5 bg-slate-50 hover:bg-blue-50 border border-slate-200 hover:border-blue-300 rounded-xl cursor-grab active:cursor-grabbing transition-all"
+                          >
+                            <div className="flex items-center gap-2">
+                              <span className="text-base">{tool.icon}</span>
+                              <div>
+                                <div className="text-[11px] font-bold text-slate-800">{tool.title}</div>
+                                <div className="text-[10px] text-slate-400">{tool.desc}</div>
+                              </div>
+                            </div>
+                            <span className="text-[10px] font-bold text-blue-600 bg-white px-2 py-0.5 rounded-lg border border-blue-200">
+                              + Add
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    {hiddenSections.length > 0 && (
+                      <div className="bg-amber-50/70 rounded-2xl p-4 border border-amber-200 space-y-2">
+                        <div className="text-xs font-extrabold text-amber-900">👁️ Hidden Sections ({hiddenSections.length})</div>
+                        <p className="text-[10px] text-amber-700">Click any hidden section to restore it to the Mobile Form:</p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {hiddenSections.map((secId) => (
+                            <button
+                              key={secId}
+                              type="button"
+                              onClick={() => handleToggleHideSection(secId)}
+                              className="px-2.5 py-1 bg-white border border-amber-300 rounded-lg text-[11px] font-bold text-amber-900 hover:bg-amber-100 cursor-pointer"
+                            >
+                              + Restore {secId}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Right: Phone Frame (Drag & Drop Reorderable) */}
+                  <div
+                    className="xl:col-span-8 bg-white rounded-3xl border-4 border-slate-800 shadow-xl overflow-hidden max-w-lg mx-auto w-full"
+                    onDragOver={(e) => e.preventDefault()}
+                    onDrop={(e) => {
+                      const t = e.dataTransfer.getData("toolType") as "text" | "number" | "select" | "";
+                      if (t === "text" || t === "number" || t === "select") {
+                        e.preventDefault();
+                        setDroppedToolType(t);
+                        setDroppedToolLabel("");
+                        setDroppedToolOptions("");
+                      }
+                    }}
+                  >
                   {/* Mobile Modal Header */}
                   <div className="bg-[#0F172A] text-white px-4 py-3 flex items-center justify-between">
                     <div>
@@ -865,14 +1007,155 @@ export default function SettingsPage() {
                       <div className="text-[10px] text-slate-300">Attended Call • 01:24 • Muthumeena</div>
                     </div>
                     <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 text-[10px] font-bold">
-                      Live Mobile Preview
+                      Drag &amp; Drop Live
                     </span>
                   </div>
 
-                  {/* Mobile Scrollable Body */}
-                  <div className={`p-4 space-y-4 bg-[#F8FAFC] text-xs ${isFullFormPreview ? "" : "max-h-[680px] overflow-y-auto"}`}>
-                    {/* 1. Candidate vs Company / HR Toggle */}
-                    <div className="bg-white rounded-2xl p-3 border border-slate-200 space-y-2.5">
+                  {/* Quick-Add Dropped Tool Card */}
+                  {droppedToolType && (
+                    <div className="m-3 p-3 bg-blue-50 border-2 border-dashed border-blue-400 rounded-2xl space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-extrabold text-blue-900">
+                          ✨ New {droppedToolType === "select" ? "Option Chips" : droppedToolType === "number" ? "Number" : "Text"} Field
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setDroppedToolType(null)}
+                          className="text-[10px] font-bold text-slate-500 hover:text-slate-800 cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                      <input
+                        type="text"
+                        placeholder="Enter Field Label (e.g. Notice Period, Expected CTC)..."
+                        value={droppedToolLabel}
+                        onChange={(e) => setDroppedToolLabel(e.target.value)}
+                        className="w-full px-2.5 py-1.5 bg-white border border-blue-200 rounded-lg text-xs font-medium"
+                      />
+                      {droppedToolType === "select" && (
+                        <input
+                          type="text"
+                          placeholder="Options comma-separated (e.g. Immediate, 15 Days, 1 Month)"
+                          value={droppedToolOptions}
+                          onChange={(e) => setDroppedToolOptions(e.target.value)}
+                          className="w-full px-2.5 py-1.5 bg-white border border-blue-200 rounded-lg text-xs font-medium"
+                        />
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const lbl = droppedToolLabel.trim();
+                          if (!lbl) return;
+                          const opts =
+                            droppedToolType === "select"
+                              ? droppedToolOptions.split(",").map((s) => s.trim()).filter(Boolean)
+                              : undefined;
+                          const newF: PostCallFormField = {
+                            id: "custom_" + lbl.toLowerCase().replace(/[^a-z0-9]/g, "_") + "_" + Date.now(),
+                            label: lbl,
+                            type: droppedToolType,
+                            required: false,
+                            enabled: true,
+                            options: opts,
+                            placeholder: `Enter ${lbl}...`,
+                            isCustom: true,
+                          };
+                          const updated = { ...config, fields: [...config.fields, newF] };
+                          setConfig(updated);
+                          FormConfigService.saveConfig(updated);
+                          syncMobileFormConfigToCloud(updated, jobRolesList);
+                          setDroppedToolType(null);
+                          setDroppedToolLabel("");
+                          setDroppedToolOptions("");
+                          showToast({ type: "success", title: "Field Added & Synced!", message: `"${lbl}" will now appear on Mobile Form.` });
+                        }}
+                        className="w-full py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold cursor-pointer"
+                      >
+                        Add &amp; Sync to Mobile App
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Mobile Scrollable Body (Dynamic Drag & Drop Section Order) */}
+                  <div className={`p-4 space-y-3 bg-[#F8FAFC] text-xs ${isFullFormPreview ? "" : "max-h-[680px] overflow-y-auto"}`}>
+                    {sectionOrder
+                      .filter((secId) => !hiddenSections.includes(secId))
+                      .map((secId, idx, visibleArr) => {
+                        const secTitles: Record<string, string> = {
+                          identity: "👤 Candidate / HR Details",
+                          disposition: "🎯 Call Disposition Status",
+                          roles: "💼 Job Role / Domain Needed",
+                          experience: "⏳ Experience & Salary",
+                          followup: "📅 Simple Follow-up",
+                          customFields: "🧩 Custom Fields",
+                          notes: "📝 Discussion Remarks",
+                        };
+
+                        const wrapSection = (content: React.ReactNode) => (
+                          <div
+                            key={secId}
+                            draggable
+                            onDragStart={() => setDraggedSectionId(secId)}
+                            onDragOver={(e) => e.preventDefault()}
+                            onDrop={(e) => {
+                              const toolT = e.dataTransfer.getData("toolType");
+                              if (toolT) return; // handled by phone frame drop
+                              e.stopPropagation();
+                              handleDropReorderSection(secId);
+                            }}
+                            className={`bg-white rounded-2xl p-3 border transition-all ${
+                              draggedSectionId === secId
+                                ? "border-blue-500 ring-2 ring-blue-200 opacity-70"
+                                : "border-slate-200 hover:border-blue-300"
+                            } space-y-2.5`}
+                          >
+                            {/* Drag Handle & Reorder/Hide Controls */}
+                            <div className="flex items-center justify-between pb-1.5 border-b border-slate-100">
+                              <div className="flex items-center gap-1.5 cursor-grab active:cursor-grabbing">
+                                <span className="text-slate-400 font-bold text-xs">⋮⋮</span>
+                                <span className="text-[10px] font-extrabold text-slate-600 uppercase tracking-wide">
+                                  {secTitles[secId] || secId}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  disabled={idx === 0}
+                                  onClick={() => handleMoveSection(secId, -1)}
+                                  className="px-1.5 py-0.5 text-[10px] font-bold bg-slate-100 hover:bg-slate-200 disabled:opacity-30 rounded cursor-pointer"
+                                  title="Move Up"
+                                >
+                                  ↑
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={idx === visibleArr.length - 1}
+                                  onClick={() => handleMoveSection(secId, 1)}
+                                  className="px-1.5 py-0.5 text-[10px] font-bold bg-slate-100 hover:bg-slate-200 disabled:opacity-30 rounded cursor-pointer"
+                                  title="Move Down"
+                                >
+                                  ↓
+                                </button>
+                                {secId !== "identity" && secId !== "disposition" && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleToggleHideSection(secId)}
+                                    className="px-1.5 py-0.5 text-[10px] font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 rounded cursor-pointer"
+                                    title="Hide from Mobile Form"
+                                  >
+                                    Hide
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                            {content}
+                          </div>
+                        );
+
+                        if (secId === "identity") {
+                          return wrapSection(
+                            <>
                       <div className="flex bg-slate-100 p-1 rounded-xl">
                         <button
                           type="button"
@@ -972,16 +1255,13 @@ export default function SettingsPage() {
                           </div>
                         </div>
                       )}
-                    </div>
+                            </>
+                          );
+                        }
 
-                    {/* 2. Call Disposition Status (Live Add / Delete Chips) */}
-                    <div className="bg-white rounded-2xl p-3 border border-slate-200 space-y-2.5">
-                      <div className="flex items-center justify-between">
-                        <span className="text-[11px] font-extrabold text-slate-800">Call Disposition Status</span>
-                        <span className="text-[10px] text-blue-600 font-bold">
-                          {config.outcomes.filter((o) => o.isActive).length} Active
-                        </span>
-                      </div>
+                        if (secId === "disposition") {
+                          return wrapSection(
+                            <>
                       <div className="flex flex-wrap gap-1.5">
                         {config.outcomes
                           .filter((o) => o.isActive)
@@ -1004,7 +1284,6 @@ export default function SettingsPage() {
                             </span>
                           ))}
                       </div>
-                      {/* Inline Add Disposition */}
                       <div className="flex items-center gap-1.5 pt-1">
                         <input
                           type="text"
@@ -1038,18 +1317,21 @@ export default function SettingsPage() {
                           + Add
                         </button>
                       </div>
-                    </div>
+                            </>
+                          );
+                        }
 
-                    {/* 3. Job Role / Domain Needed */}
-                    <div className="bg-white rounded-2xl p-3 border border-slate-200 space-y-2">
+                        if (secId === "roles") {
+                          return wrapSection(
+                            <>
                       <div className="flex items-center justify-between">
-                        <span className="text-[11px] font-extrabold text-slate-800">💼 Job Role / Domain Needed</span>
+                        <span className="text-[11px] font-semibold text-slate-600">Multi-select Roles ({jobRolesList.length})</span>
                         <button
                           type="button"
                           onClick={() => setActiveTab("job_domains")}
                           className="text-[10px] font-bold text-blue-600 hover:underline cursor-pointer"
                         >
-                          Manage Roles ({jobRolesList.length}) →
+                          Manage Roles →
                         </button>
                       </div>
                       <input
@@ -1057,26 +1339,40 @@ export default function SettingsPage() {
                         value="Type or select multiple roles (e.g. Data Analyst, Full Stack)..."
                         className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-[11px] text-slate-400"
                       />
-                    </div>
+                            </>
+                          );
+                        }
 
-                    {/* 4. Custom Fields (Live Edit / Delete / Add right inside Mobile Preview!) */}
-                    <div className="bg-white rounded-2xl p-3 border border-slate-200 space-y-2.5">
-                      <div className="flex items-center justify-between">
-                        <span className="text-[11px] font-extrabold text-slate-800">
-                          🧩 Custom Fields ({config.fields.filter((f) => f.isCustom && f.enabled).length})
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setIsAddingField(true)}
-                          className="text-[10px] px-2 py-0.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold cursor-pointer"
-                        >
-                          + Add Field
-                        </button>
-                      </div>
+                        if (secId === "experience") {
+                          return wrapSection(
+                            <div className="flex flex-wrap gap-1.5">
+                              {["Fresher", "1-2 Yrs", "2-5 Yrs", "₹18k - ₹25k"].map((chip) => (
+                                <span key={chip} className="px-2 py-0.5 bg-slate-100 border border-slate-200 rounded-lg text-[10px] font-bold text-slate-600">
+                                  {chip}
+                                </span>
+                              ))}
+                            </div>
+                          );
+                        }
 
+                        if (secId === "followup") {
+                          return wrapSection(
+                            <div className="flex flex-wrap gap-1.5">
+                              {["Today", "Tomorrow", "+2 Days", "10:30 AM", "03:30 PM"].map((chip) => (
+                                <span key={chip} className="px-2 py-0.5 bg-amber-50 border border-amber-200 rounded-lg text-[10px] font-bold text-amber-800">
+                                  {chip}
+                                </span>
+                              ))}
+                            </div>
+                          );
+                        }
+
+                        if (secId === "customFields") {
+                          return wrapSection(
+                            <>
                       {config.fields.filter((f) => f.isCustom && f.enabled).length === 0 ? (
                         <p className="text-[11px] text-slate-400 italic py-1">
-                          No custom fields added yet. Click &ldquo;+ Add Field&rdquo; above to add a question (e.g. Notice Period, Expected CTC).
+                          Drag a field from Toolbox on the left &amp; drop here to add!
                         </p>
                       ) : (
                         <div className="space-y-2.5">
@@ -1188,15 +1484,20 @@ export default function SettingsPage() {
                             ))}
                         </div>
                       )}
-                    </div>
+                            </>
+                          );
+                        }
 
-                    {/* 5. Discussion Remarks */}
-                    <div className="bg-white rounded-2xl p-3 border border-slate-200 space-y-1.5">
-                      <span className="text-[11px] font-extrabold text-slate-800 block">Discussion Remarks / Feedback</span>
-                      <div className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-[11px] text-slate-400">
-                        e.g. Candidate spoke with Muthumeena. Discussed job role, expected salary...
-                      </div>
-                    </div>
+                        if (secId === "notes") {
+                          return wrapSection(
+                            <div className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-[11px] text-slate-400">
+                              e.g. Candidate spoke with Muthumeena. Discussed job role, expected salary...
+                            </div>
+                          );
+                        }
+
+                        return null;
+                      })}
                   </div>
 
                   {/* Mobile Footer */}
@@ -1208,6 +1509,7 @@ export default function SettingsPage() {
                       {previewCategory === "hr" ? "Save HR / Company Call →" : "Save Call to Profile →"}
                     </span>
                   </div>
+                </div>
                 </div>
               </div>
             </div>
