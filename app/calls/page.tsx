@@ -972,31 +972,95 @@ export default function CallManagementPage() {
                     </div>
                   </div>
 
-                  {/* Bottom: Mindset & Staff Notes + Action Buttons */}
-                  <div className="flex flex-wrap items-center justify-between pt-2 border-t border-slate-200/70 text-[11px] gap-2">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      {isUnsubmittedForm(call) ? (
-                        <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 font-bold">
-                          {attended ? "⚠️ No Form Submitted" : "📵 Missed (No Form)"}
-                        </span>
-                      ) : mindsetVal ? (
-                        <span className="px-2.5 py-0.5 rounded-full bg-[#142B52]/10 text-[#142B52] font-bold">
-                          Mindset: {mindsetVal}
-                        </span>
-                      ) : null}
-                      {call.auditNote && (
-                        <span className="text-purple-700 font-semibold bg-purple-50 px-2 py-0.5 rounded border border-purple-200">
-                          Supervisor: &quot;{call.auditNote}&quot;
-                        </span>
-                      )}
-                    </div>
+                  {/* Bottom: Clear Structured Details & Full Remarks + Action Buttons */}
+                  {(() => {
+                    const rawRem = String(call.remarks || "");
+                    const isAutoRec = rawRem.includes("Auto-recorded from Office SIM");
+                    const p10 = cleanPhone10(call.studentPhone);
+                    const matchedLead =
+                      leads.find((l) => l.id === call.leadId) ||
+                      (p10 ? leads.find((l) => cleanPhone10(l.phone) === p10) : undefined);
 
-                    <div className="flex items-center gap-2">
-                      {call.remarks && !String(call.remarks).includes("Auto-recorded from Office SIM") && (
-                        <p className="text-slate-700 italic max-w-md truncate mr-2">
-                          &quot;{call.remarks}&quot;
-                        </p>
-                      )}
+                    const locMatch = rawRem.match(/Location:\s*([^•\n\]]+)/i);
+                    const parsedLoc = (locMatch?.[1] || matchedLead?.city || "").trim();
+                    const showLoc = parsedLoc && !/^(tamil nadu|india|unknown|-)$/i.test(parsedLoc) ? parsedLoc : "";
+
+                    const vacMatch = rawRem.match(/Vacancies:\s*([^•\n\]]+)/i);
+                    const parsedVac = (vacMatch?.[1] || "").trim();
+
+                    const expMatch = rawRem.match(/Exp:\s*([^•\n\]]+)/i);
+                    const rawExp = (expMatch?.[1] || "").trim();
+                    const parsedExp = rawExp && !/^\d{8,}$/.test(rawExp) ? rawExp : "";
+
+                    const salMatch = rawRem.match(/Salary:\s*([^•\n\]]+)/i);
+                    const parsedSal = (salMatch?.[1] || "").trim();
+
+                    const combinedCheck = `${mindsetVal} ${rawRem}`.toLowerCase();
+                    const isNeg = /no position|not hiring|not interested|lost|wrong number/.test(combinedCheck);
+                    const isPos = !isNeg && /requirement open|interested|vacancy tick|position available/.test(combinedCheck);
+                    const isWarn = !isNeg && !isPos && /not answered|didn't pick|not reachable|follow-up|busy/.test(combinedCheck);
+
+                    const statusBadgeClass = isPos
+                      ? "bg-emerald-100 text-emerald-900 border-emerald-300"
+                      : isNeg
+                      ? "bg-rose-100 text-rose-900 border-rose-300"
+                      : isWarn
+                      ? "bg-amber-100 text-amber-900 border-amber-300"
+                      : "bg-[#142B52]/10 text-[#142B52] border-slate-200";
+
+                    const statusLabel = isPos
+                      ? mindsetVal || "Vacancy Open / Interested"
+                      : isNeg
+                      ? mindsetVal || "No Position / Not Hiring"
+                      : mindsetVal || "Status";
+
+                    return (
+                      <div className="pt-2.5 border-t border-slate-200/70 space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            {isUnsubmittedForm(call) ? (
+                              <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 font-bold">
+                                {attended ? "⚠️ No Form Submitted" : "📵 Missed (No Form)"}
+                              </span>
+                            ) : mindsetVal || isPos || isNeg ? (
+                              <span className={`px-2.5 py-0.5 rounded-full border font-bold ${statusBadgeClass}`}>
+                                {isPos ? "✅ " : isNeg ? "❌ " : ""}
+                                {statusLabel}
+                              </span>
+                            ) : null}
+
+                            {showLoc && (
+                              <span className="px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-800 border border-blue-200 font-bold">
+                                📍 {showLoc}
+                              </span>
+                            )}
+
+                            {parsedVac && (
+                              <span className="px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-800 border border-purple-200 font-bold">
+                                👥 Vacancies: {parsedVac}
+                              </span>
+                            )}
+
+                            {parsedExp && (
+                              <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 font-semibold">
+                                ⏳ {parsedExp}
+                              </span>
+                            )}
+
+                            {parsedSal && (
+                              <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-semibold">
+                                💰 {parsedSal}
+                              </span>
+                            )}
+
+                            {call.auditNote && (
+                              <span className="text-purple-700 font-semibold bg-purple-50 px-2 py-0.5 rounded border border-purple-200">
+                                Supervisor: &quot;{call.auditNote}&quot;
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-2">
 
                       {/* Supervisor Quality Audit Button */}
                       {isSupervisor && (
@@ -1029,25 +1093,27 @@ export default function CallManagementPage() {
                         <MessageSquare className="w-3 h-3" />
                         <span>WhatsApp</span>
                       </a>
-                      {(() => {
-                        const p10 = cleanPhone10(call.studentPhone);
-                        const matchedLead =
-                          leads.find((l) => l.id === call.leadId) ||
-                          (p10 ? leads.find((l) => cleanPhone10(l.phone) === p10) : undefined);
-                        const targetHref = matchedLead
-                          ? `/leads/${matchedLead.id}`
-                          : `/leads/${call.leadId || p10}?phone=${encodeURIComponent(p10)}&name=${encodeURIComponent(call.studentName || "")}`;
-                        return (
                           <Link
-                            href={targetHref}
+                            href={
+                              matchedLead
+                                ? `/leads/${matchedLead.id}`
+                                : `/leads/${call.leadId || p10}?phone=${encodeURIComponent(p10)}&name=${encodeURIComponent(call.studentName || "")}`
+                            }
                             className="px-2.5 py-1 bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 rounded-lg font-bold transition-colors"
                           >
                             Profile
                           </Link>
-                        );
-                      })()}
-                    </div>
-                  </div>
+                        </div>
+                        </div>
+
+                        {rawRem && !isAutoRec && (
+                          <div className="bg-white/90 border border-slate-200/80 rounded-xl px-3 py-2 text-xs text-slate-700 font-medium leading-relaxed">
+                            {rawRem}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </div>
               );
             })}
