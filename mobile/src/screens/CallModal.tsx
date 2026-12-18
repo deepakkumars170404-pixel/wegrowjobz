@@ -319,9 +319,13 @@ export const CallModal: React.FC<CallModalProps> = ({
 
     const finalPreferredDomain = (() => {
       const existing = preferredDomain.split(",").map((r) => r.trim()).filter(Boolean);
-      const pending = domainQuery.trim();
-      if (isJobz && pending && !existing.includes(pending)) {
-        return [...existing, pending].join(", ");
+      const pendingList = domainQuery.split(",").map((r) => r.trim()).filter(Boolean);
+      if (isJobz && pendingList.length > 0) {
+        const merged = [...existing];
+        for (const p of pendingList) {
+          if (!merged.includes(p)) merged.push(p);
+        }
+        return merged.join(", ");
       }
       return preferredDomain;
     })();
@@ -813,19 +817,37 @@ export const CallModal: React.FC<CallModalProps> = ({
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 6 }}>
                   <TextInput
                     style={[styles.input, { flex: 1, marginBottom: 0 }]}
-                    placeholder="Type or select multiple roles (e.g. Data Analyst, Full Stack)..."
+                    placeholder="Type 1 or 4-5 roles with comma (e.g. Java, Python, HR)..."
                     value={domainQuery}
                     onChangeText={(text) => {
-                      setDomainQuery(text);
-                      setShowDomainSuggestions(true);
+                      if (text.includes(",")) {
+                        const parts = text.split(",");
+                        const trailing = parts.pop() ?? "";
+                        const toAdd = parts.map((r) => r.trim()).filter(Boolean);
+                        if (toAdd.length > 0) {
+                          const existing = preferredDomain.split(",").map((r) => r.trim()).filter(Boolean);
+                          const merged = [...existing];
+                          for (const r of toAdd) {
+                            if (!merged.includes(r)) merged.push(r);
+                          }
+                          setPreferredDomain(merged.join(", "));
+                        }
+                        setDomainQuery(trailing.trimStart());
+                        setShowDomainSuggestions(Boolean(trailing.trim()));
+                      } else {
+                        setDomainQuery(text);
+                        setShowDomainSuggestions(true);
+                      }
                     }}
                     onSubmitEditing={() => {
-                      const typed = domainQuery.trim();
-                      if (typed) {
+                      const typedList = domainQuery.split(",").map((r) => r.trim()).filter(Boolean);
+                      if (typedList.length > 0) {
                         const existing = preferredDomain.split(",").map((r) => r.trim()).filter(Boolean);
-                        if (!existing.includes(typed)) {
-                          setPreferredDomain([...existing, typed].join(", "));
+                        const merged = [...existing];
+                        for (const r of typedList) {
+                          if (!merged.includes(r)) merged.push(r);
                         }
+                        setPreferredDomain(merged.join(", "));
                         setDomainQuery("");
                         setShowDomainSuggestions(false);
                       }
@@ -847,12 +869,14 @@ export const CallModal: React.FC<CallModalProps> = ({
                         borderRadius: 10,
                       }}
                       onPress={() => {
-                        const typed = domainQuery.trim();
-                        if (typed) {
+                        const typedList = domainQuery.split(",").map((r) => r.trim()).filter(Boolean);
+                        if (typedList.length > 0) {
                           const existing = preferredDomain.split(",").map((r) => r.trim()).filter(Boolean);
-                          if (!existing.includes(typed)) {
-                            setPreferredDomain([...existing, typed].join(", "));
+                          const merged = [...existing];
+                          for (const r of typedList) {
+                            if (!merged.includes(r)) merged.push(r);
                           }
+                          setPreferredDomain(merged.join(", "));
                           setDomainQuery("");
                           setShowDomainSuggestions(false);
                         }
