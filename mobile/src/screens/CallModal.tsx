@@ -566,6 +566,20 @@ export const CallModal: React.FC<CallModalProps> = ({
                       value={qualification}
                       onChangeText={setQualification}
                     />
+                    <View style={{ flexDirection: "row", gap: 8 }}>
+                      <TextInput
+                        style={[styles.input, { flex: 1, marginBottom: 0, backgroundColor: "#FFFFFF" }]}
+                        placeholder="Exp Needed (Fresher / 1-2 Yrs)"
+                        value={experienceYears}
+                        onChangeText={setExperienceYears}
+                      />
+                      <TextInput
+                        style={[styles.input, { flex: 1, marginBottom: 0, backgroundColor: "#FFFFFF" }]}
+                        placeholder="Salary Range (e.g. 15k-25k)"
+                        value={expectedSalary}
+                        onChangeText={setExpectedSalary}
+                      />
+                    </View>
                   </View>
                 )}
               </View>
@@ -600,28 +614,95 @@ export const CallModal: React.FC<CallModalProps> = ({
               </View>
 
               {callCategory !== "hr" && (
-                <View style={{ flexDirection: "row", gap: 10, marginTop: 8 }}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.fieldLabel}>Educational Qualification</Text>
+                <>
+                  <View style={{ flexDirection: "row", gap: 10, marginTop: 8 }}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.fieldLabel}>Educational Qualification</Text>
+                      <TextInput
+                        style={styles.inputSm}
+                        value={qualification}
+                        onChangeText={(text) => {
+                          setQualification(text);
+                          setDegreeQuery(text);
+                          setShowDegreeSuggestions(true);
+                        }}
+                        onBlur={() => setTimeout(() => setShowDegreeSuggestions(false), 180)}
+                        placeholder="e.g. B.E, B.Sc, MBA"
+                        placeholderTextColor="#94A3B8"
+                      />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.fieldLabel}>Location / City</Text>
+                      <TextInput
+                        style={styles.inputSm}
+                        value={jobLocation}
+                        onChangeText={setJobLocation}
+                        placeholder="e.g. Chennai, Madurai"
+                        placeholderTextColor="#94A3B8"
+                      />
+                    </View>
+                  </View>
+
+                  {showDegreeSuggestions && filteredDegrees.length > 0 && (
+                    <View style={[styles.suggestionsBox, { marginTop: 6 }]}>
+                      <Text style={styles.suggestionsHeader}>Degrees ({filteredDegrees.length}):</Text>
+                      {filteredDegrees.slice(0, 6).map((deg) => (
+                        <TouchableOpacity
+                          key={deg}
+                          style={styles.suggestionItem}
+                          onPress={() => {
+                            setQualification(deg);
+                            setShowDegreeSuggestions(false);
+                          }}
+                        >
+                          <Sparkles size={13} color="#2563EB" />
+                          <Text style={styles.suggestionText}>{deg}</Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  )}
+
+                  <View style={{ marginTop: 8 }}>
+                    <Text style={styles.fieldLabel}>College Name (Optional)</Text>
                     <TextInput
                       style={styles.inputSm}
-                      value={qualification}
-                      onChangeText={setQualification}
-                      placeholder="e.g. B.E, B.Sc, MBA"
+                      value={collegeName}
+                      onChangeText={(text) => {
+                        setCollegeName(text);
+                        setCollegeQuery(text);
+                        setShowCollegeSuggestions(true);
+                      }}
+                      onFocus={() => {
+                        setShowCollegeSuggestions(true);
+                        setShowDomainSuggestions(false);
+                      }}
+                      onBlur={() => setTimeout(() => setShowCollegeSuggestions(false), 180)}
+                      placeholder="Type to search College..."
                       placeholderTextColor="#94A3B8"
                     />
                   </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.fieldLabel}>Location / City</Text>
-                    <TextInput
-                      style={styles.inputSm}
-                      value={jobLocation}
-                      onChangeText={setJobLocation}
-                      placeholder="e.g. Chennai, Madurai"
-                      placeholderTextColor="#94A3B8"
-                    />
-                  </View>
-                </View>
+
+                  {showCollegeSuggestions && filteredColleges.length > 0 && (
+                    <View style={[styles.suggestionsBox, { marginTop: 6 }]}>
+                      <Text style={styles.suggestionsHeader}>Colleges ({filteredColleges.length}):</Text>
+                      <ScrollView style={{ maxHeight: 140 }} nestedScrollEnabled={true} keyboardShouldPersistTaps="handled">
+                        {filteredColleges.map((col) => (
+                          <TouchableOpacity
+                            key={col}
+                            style={styles.suggestionItem}
+                            onPress={() => {
+                              setCollegeName(col);
+                              setShowCollegeSuggestions(false);
+                            }}
+                          >
+                            <Building2 size={13} color="#4F46E5" />
+                            <Text style={styles.suggestionText}>{col}</Text>
+                          </TouchableOpacity>
+                        ))}
+                      </ScrollView>
+                    </View>
+                  )}
+                </>
               )}
             </View>
 
@@ -676,22 +757,6 @@ export const CallModal: React.FC<CallModalProps> = ({
                   {showMoreDetails ? "▲ Hide Job & Follow-up Details" : "▼ Add Job / Follow-up Details (Optional)"}
                 </Text>
               </TouchableOpacity>
-            )}
-
-            {/* Candidate Specific Reason / Other Feedback Input Box (Attended or Expanded) */}
-            {(durationSec > 0 || showMoreDetails) && callCategory !== "hr" && (
-              <View style={styles.reasonInputCard}>
-                <Text style={styles.reasonInputLabel}>
-                  💬 Specific Reason / Candidate Feedback (Optional):
-                </Text>
-                <TextInput
-                  style={styles.input}
-                  placeholder="Type specific reason if candidate gave other details (e.g. Salary clash, Relocation, Timing issue)..."
-                  value={customReason}
-                  onChangeText={setCustomReason}
-                  placeholderTextColor="#94A3B8"
-                />
-              </View>
             )}
 
             {/* Job Fields (Jobz Mode - Attended or Expanded) */}
@@ -905,137 +970,11 @@ export const CallModal: React.FC<CallModalProps> = ({
               </View>
             ))}
 
-            {/* Collapsible More Details Toggle for Attended Calls (Education/College) */}
-            {durationSec > 0 && (
-              <TouchableOpacity
-                onPress={() => setShowMoreDetails((v) => !v)}
-                style={{
-                  backgroundColor: "#F8FAFC",
-                  borderRadius: 10,
-                  paddingVertical: 8,
-                  paddingHorizontal: 12,
-                  marginVertical: 6,
-                  alignItems: "center",
-                  borderWidth: 1,
-                  borderColor: "#E2E8F0",
-                }}
-              >
-                <Text style={{ fontSize: 12, fontWeight: "700", color: "#334155" }}>
-                  {showMoreDetails ? "▲ Hide College & Qualification" : "▼ More Details (College & Qualification)"}
-                </Text>
-              </TouchableOpacity>
-            )}
-
-            {/* Education & All-India College Search (Candidate Mode + Expanded Only) */}
-            {showMoreDetails && callCategory !== "hr" && (
-            <View style={styles.eduSection}>
-              <View style={styles.sectionHeaderBox}>
-                <GraduationCap size={16} color={THEME.colors.primary} />
-                <Text style={styles.sectionLabel}>College & Qualification</Text>
-              </View>
-
-              {/* Degree / Qualification with Comprehensive World & Indian Autocomplete */}
-              <TextInput
-                style={styles.input}
-                placeholder="Degree (e.g. B.E CSE, B.Com, BCA, MCA, B.S, MBA)"
-                value={qualification}
-                onChangeText={(text) => {
-                  setQualification(text);
-                  setDegreeQuery(text);
-                  setShowDegreeSuggestions(true);
-                }}
-                onFocus={() => {
-                  if (qualification.trim()) {
-                    setDegreeQuery(qualification);
-                    setShowDegreeSuggestions(true);
-                  }
-                }}
-              />
-
-              {showDegreeSuggestions && filteredDegrees.length > 0 && (
-                <View style={styles.suggestionsBox}>
-                  <Text style={styles.suggestionsHeader}>Degrees & Courses ({filteredDegrees.length}):</Text>
-                  {filteredDegrees.map((deg) => (
-                    <TouchableOpacity
-                      key={deg}
-                      style={styles.suggestionItem}
-                      onPress={() => {
-                        setQualification(deg);
-                        setShowDegreeSuggestions(false);
-                      }}
-                    >
-                      <Sparkles size={13} color="#2563EB" />
-                      <Text style={styles.suggestionText}>{deg}</Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-              )}
-
-              {callCategory !== "hr" && (
-                <>
-                  <View style={styles.row}>
-                    <TextInput
-                      style={[styles.input, { flex: 1, marginRight: 8 }]}
-                      placeholder="Passed Out Year (e.g. 2024)"
-                      value={passedOutYear}
-                      onChangeText={setPassedOutYear}
-                      keyboardType="numeric"
-                    />
-                  </View>
-
-                  {/* All India College Autocomplete */}
-                  <TextInput
-                    style={styles.input}
-                    placeholder="Type to search College Name across India..."
-                value={collegeName}
-                onChangeText={(text) => {
-                  setCollegeName(text);
-                  setCollegeQuery(text);
-                  setShowCollegeSuggestions(true);
-                }}
-                onFocus={() => {
-                  setShowCollegeSuggestions(true);
-                  setShowDomainSuggestions(false);
-                }}
-                onBlur={() => {
-                  setTimeout(() => setShowCollegeSuggestions(false), 180);
-                }}
-              />
-
-              {showCollegeSuggestions && filteredColleges.length > 0 && (
-                <View style={styles.suggestionsBox}>
-                  <Text style={styles.suggestionsHeader}>Colleges & Universities ({filteredColleges.length}):</Text>
-                  <ScrollView
-                    style={{ maxHeight: 190 }}
-                    nestedScrollEnabled={true}
-                    keyboardShouldPersistTaps="handled"
-                  >
-                    {filteredColleges.map((col) => (
-                      <TouchableOpacity
-                        key={col}
-                        style={styles.suggestionItem}
-                        onPress={() => {
-                          setCollegeName(col);
-                          setShowCollegeSuggestions(false);
-                        }}
-                      >
-                        <Building2 size={13} color="#4F46E5" />
-                        <Text style={styles.suggestionText}>{col}</Text>
-                      </TouchableOpacity>
-                    ))}
-                  </ScrollView>
-                </View>
-              )}
-                </>
-              )}
-            </View>
-            )}
-
-            {/* Next Callback Date / Follow-up (Attended or Expanded) */}
-            {(durationSec > 0 || showMoreDetails) && (
+            {/* Simple Next Follow-up (Shown cleanly when Follow-up selected or Attended/Expanded) */}
+            {(disposition === "Follow-up" || durationSec > 0 || showMoreDetails) && (
             <View style={styles.scheduleBox}>
                 <View style={styles.scheduleHeaderRow}>
-                  <Text style={styles.sectionLabel}>📅 SCHEDULE NEXT FOLLOW-UP</Text>
+                  <Text style={styles.sectionLabel}>📅 NEXT FOLLOW-UP (Simple 1-Tap)</Text>
                   {(Boolean(nextFollowUpDate) || Boolean(nextFollowUpTime)) && (
                     <TouchableOpacity
                       style={styles.clearFollowUpBtn}
@@ -1049,37 +988,7 @@ export const CallModal: React.FC<CallModalProps> = ({
                   )}
                 </View>
 
-                {/* Selected Date & Time Badge / Text preview */}
-                {(Boolean(nextFollowUpDate) || Boolean(nextFollowUpTime)) ? (
-                  <View style={styles.scheduleSummaryBar}>
-                    <Text style={styles.scheduleSummaryText}>
-                      📌 Scheduled:{" "}
-                      <Text style={styles.scheduleSummaryHighlight}>
-                        {nextFollowUpDate || "No Date"}
-                      </Text>{" "}
-                      at{" "}
-                      <Text style={styles.scheduleSummaryHighlight}>
-                        {nextFollowUpTime || "No Time"}
-                      </Text>
-                    </Text>
-                  </View>
-                ) : null}
-
-                {/* --- A. MINI CALENDAR --- */}
                 <View style={styles.pickerSection}>
-                  <View style={styles.pickerLabelRow}>
-                    <Text style={styles.pickerSubLabel}>🗓️ DATE (Choose 1-Tap):</Text>
-                    <TouchableOpacity
-                      style={styles.pickerToggleBtn}
-                      onPress={() => setShowMiniCalendar((prev) => !prev)}
-                    >
-                      <Text style={styles.pickerToggleText}>
-                        {showMiniCalendar ? "▲ Close Calendar" : "▼ 14-Day Calendar"}
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-
-                  {/* Quick Date Chips */}
                   <ScrollView
                     horizontal
                     showsHorizontalScrollIndicator={false}
@@ -1090,7 +999,6 @@ export const CallModal: React.FC<CallModalProps> = ({
                       { label: "Tomorrow", days: 1 },
                       { label: "+2 Days", days: 2 },
                       { label: "+3 Days", days: 3 },
-                      { label: "+5 Days", days: 5 },
                       { label: "Next Week", days: 7 },
                     ].map((item) => {
                       const targetDate = formatOffsetDate(item.days);
@@ -1109,81 +1017,15 @@ export const CallModal: React.FC<CallModalProps> = ({
                       );
                     })}
                   </ScrollView>
-
-                  {/* Expandable 14-Day Calendar Horizontal Strip */}
-                  {showMiniCalendar && (
-                    <View style={styles.calendarContainer}>
-                      <Text style={styles.calendarHeaderInfo}>Select from next 14 days:</Text>
-                      <ScrollView
-                        horizontal
-                        showsHorizontalScrollIndicator={false}
-                        contentContainerStyle={styles.calendarDaysRow}
-                      >
-                        {next14Days.map((day) => {
-                          const isSelected = nextFollowUpDate === day.dateStr;
-                          return (
-                            <TouchableOpacity
-                              key={day.dateStr}
-                              style={[styles.dayCard, isSelected && styles.dayCardActive]}
-                              onPress={() => {
-                                setNextFollowUpDate(day.dateStr);
-                                setShowMiniCalendar(false);
-                              }}
-                              activeOpacity={0.7}
-                            >
-                              <Text
-                                style={[styles.dayCardDayName, isSelected && styles.dayCardTextActive]}
-                              >
-                                {day.dayName}
-                              </Text>
-                              <Text
-                                style={[styles.dayCardDayNum, isSelected && styles.dayCardTextActive]}
-                              >
-                                {day.dayNum}
-                              </Text>
-                              <Text
-                                style={[styles.dayCardMonth, isSelected && styles.dayCardTextActive]}
-                              >
-                                {day.monthName}
-                              </Text>
-                            </TouchableOpacity>
-                          );
-                        })}
-                      </ScrollView>
-                    </View>
-                  )}
                 </View>
 
-                {/* --- B. MINI CLOCK --- */}
-                <View style={[styles.pickerSection, { marginTop: 8 }]}>
-                  <View style={styles.pickerLabelRow}>
-                    <Text style={styles.pickerSubLabel}>⏰ TIME (Choose 1-Tap):</Text>
-                    <TouchableOpacity
-                      style={styles.pickerToggleBtn}
-                      onPress={() => setShowMiniClock((prev) => !prev)}
-                    >
-                      <Text style={styles.pickerToggleText}>
-                        {showMiniClock ? "▲ Close Clock" : "▼ Custom Clock"}
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-
-                  {/* Quick Common Follow-up Times */}
+                <View style={[styles.pickerSection, { marginTop: 6 }]}>
                   <ScrollView
                     horizontal
                     showsHorizontalScrollIndicator={false}
                     contentContainerStyle={styles.chipsScrollContainer}
                   >
-                    {[
-                      "10:30 AM",
-                      "11:30 AM",
-                      "12:30 PM",
-                      "02:30 PM",
-                      "03:30 PM",
-                      "04:30 PM",
-                      "05:30 PM",
-                      "06:30 PM",
-                    ].map((timeOption) => {
+                    {["10:30 AM", "12:30 PM", "02:30 PM", "04:30 PM", "06:00 PM"].map((timeOption) => {
                       const isSelected = nextFollowUpTime === timeOption;
                       return (
                         <TouchableOpacity
@@ -1199,87 +1041,6 @@ export const CallModal: React.FC<CallModalProps> = ({
                       );
                     })}
                   </ScrollView>
-
-                  {/* Expandable Interactive Mini Clock Picker */}
-                  {showMiniClock && (
-                    <View style={styles.clockPickerContainer}>
-                      <View style={styles.clockAmPmRow}>
-                        <Text style={styles.clockPickerHeader}>AM / PM:</Text>
-                        <View style={styles.amPmBtnGroup}>
-                          <TouchableOpacity
-                            style={[styles.amPmBtn, clockAmPm === "AM" && styles.amPmBtnActive]}
-                            onPress={() => {
-                              setClockAmPm("AM");
-                              setNextFollowUpTime(`${clockHour}:${clockMinute} AM`);
-                            }}
-                          >
-                            <Text
-                              style={[
-                                styles.amPmBtnText,
-                                clockAmPm === "AM" && styles.amPmBtnTextActive,
-                              ]}
-                            >
-                              AM (Morning)
-                            </Text>
-                          </TouchableOpacity>
-                          <TouchableOpacity
-                            style={[styles.amPmBtn, clockAmPm === "PM" && styles.amPmBtnActive]}
-                            onPress={() => {
-                              setClockAmPm("PM");
-                              setNextFollowUpTime(`${clockHour}:${clockMinute} PM`);
-                            }}
-                          >
-                            <Text
-                              style={[
-                                styles.amPmBtnText,
-                                clockAmPm === "PM" && styles.amPmBtnTextActive,
-                              ]}
-                            >
-                              PM (Afternoon/Evening)
-                            </Text>
-                          </TouchableOpacity>
-                        </View>
-                      </View>
-
-                      {/* Hour selector */}
-                      <Text style={styles.clockRowTitle}>Hour:</Text>
-                      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.clockNumberRow}>
-                        {["09", "10", "11", "12", "01", "02", "03", "04", "05", "06", "07"].map((h) => (
-                          <TouchableOpacity
-                            key={h}
-                            style={[styles.clockHourBtn, clockHour === h && styles.clockHourBtnActive]}
-                            onPress={() => {
-                              setClockHour(h);
-                              setNextFollowUpTime(`${h}:${clockMinute} ${clockAmPm}`);
-                            }}
-                          >
-                            <Text style={[styles.clockHourBtnText, clockHour === h && styles.clockHourBtnTextActive]}>
-                              {h}
-                            </Text>
-                          </TouchableOpacity>
-                        ))}
-                      </ScrollView>
-
-                      {/* Minute selector */}
-                      <Text style={styles.clockRowTitle}>Minute:</Text>
-                      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.clockNumberRow}>
-                        {["00", "15", "30", "45"].map((m) => (
-                          <TouchableOpacity
-                            key={m}
-                            style={[styles.clockHourBtn, clockMinute === m && styles.clockHourBtnActive]}
-                            onPress={() => {
-                              setClockMinute(m);
-                              setNextFollowUpTime(`${clockHour}:${m} ${clockAmPm}`);
-                            }}
-                          >
-                            <Text style={[styles.clockHourBtnText, clockMinute === m && styles.clockHourBtnTextActive]}>
-                              {m}
-                            </Text>
-                          </TouchableOpacity>
-                        ))}
-                      </ScrollView>
-                    </View>
-                  )}
                 </View>
 
                 {/* Confirmation inputs */}

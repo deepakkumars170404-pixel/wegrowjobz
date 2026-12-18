@@ -547,43 +547,6 @@ export const QueueScreen: React.FC<QueueScreenProps> = ({ onOpenCallModal, appMo
 
       {showFilters && (
         <>
-          {/* 2. Staff Filter Horizontal Chips */}
-          <View style={styles.staffFilterSection}>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.staffChipsContainer}
-        >
-          <TouchableOpacity
-            style={[styles.staffChip, selectedStaff === "All" && styles.staffChipActive]}
-            onPress={() => setSelectedStaff("All")}
-            activeOpacity={0.7}
-          >
-            <Text style={[styles.staffChipText, selectedStaff === "All" && styles.staffChipTextActive]}>
-              All Staff ({leads.length})
-            </Text>
-          </TouchableOpacity>
-
-          {staffList.map((staff) => {
-            const count = leads.filter((l) =>
-              (l.assignedCaller || "").toLowerCase().includes(staff.toLowerCase())
-            ).length;
-            const isSelected = selectedStaff === staff;
-            return (
-              <TouchableOpacity
-                key={staff}
-                style={[styles.staffChip, isSelected && styles.staffChipActive]}
-                onPress={() => setSelectedStaff(staff)}
-                activeOpacity={0.7}
-              >
-                <Text style={[styles.staffChipText, isSelected && styles.staffChipTextActive]}>
-                  {staff} ({count})
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
-      </View>
 
       {/* 3. Priority & Follow-up Filter Tabs */}
       <View style={styles.filterTabsRow}>
@@ -649,43 +612,6 @@ export const QueueScreen: React.FC<QueueScreenProps> = ({ onOpenCallModal, appMo
               <X size={13} color="#64748B" strokeWidth={2.5} />
             </TouchableOpacity>
           )}
-        </View>
-
-        {/* Sort Selector Bar (Upcoming / Newest / Oldest) */}
-        <View style={styles.sortRow}>
-          <View style={styles.sortLabelGroup}>
-            <ArrowUpDown size={11} color="#475569" strokeWidth={2.2} />
-            <Text style={styles.sortLabelText}>Sort Queue:</Text>
-          </View>
-          <View style={styles.sortButtonsPill}>
-            <TouchableOpacity
-              style={[styles.sortBtn, sortBy === "upcoming" && styles.sortBtnActive]}
-              onPress={() => setSortBy("upcoming")}
-              activeOpacity={0.7}
-            >
-              <Text style={[styles.sortBtnText, sortBy === "upcoming" && styles.sortBtnTextActive]}>
-                🕒 Upcoming Due
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.sortBtn, sortBy === "newest" && styles.sortBtnActive]}
-              onPress={() => setSortBy("newest")}
-              activeOpacity={0.7}
-            >
-              <Text style={[styles.sortBtnText, sortBy === "newest" && styles.sortBtnTextActive]}>
-                🆕 Newest
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.sortBtn, sortBy === "oldest" && styles.sortBtnActive]}
-              onPress={() => setSortBy("oldest")}
-              activeOpacity={0.7}
-            >
-              <Text style={[styles.sortBtnText, sortBy === "oldest" && styles.sortBtnTextActive]}>
-                ⏳ Oldest
-              </Text>
-            </TouchableOpacity>
-          </View>
         </View>
 
         {/* Day Filter Bar (All / Yesterday Pending / Today) */}

@@ -48,8 +48,8 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({ onAddManualCal
   const [refreshing, setRefreshing] = useState(false);
   const [syncing, setSyncing] = useState(false);
 
-  // Filters matching Web Telecaller Audit Desk
-  const [staffFilter, setStaffFilter] = useState<string>("All");
+  // Locked to Logged-in Telecaller Staff
+  const [staffFilter, setStaffFilter] = useState<string>("Muthumeena");
   const [statusFilter, setStatusFilter] = useState<"All" | "Attended" | "Not Attended">("All");
   const [directionFilter, setDirectionFilter] = useState<"All" | "Incoming" | "Outgoing" | "Missed">("All");
   const [searchQuery, setSearchQuery] = useState<string>("");
@@ -147,6 +147,9 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({ onAddManualCal
 
   const loadData = useCallback(async () => {
     try {
+      StorageService.getSettings().then((s) => {
+        if (s?.callerName) setStaffFilter(s.callerName);
+      }).catch(() => {});
       StorageService.getStaffMembers().then((list) => {
         if (list && list.length > 0) setStaffList(list);
       }).catch(() => {});
@@ -728,45 +731,6 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({ onAddManualCal
 
             {showHistoryFilters && (
               <>
-            {/* 3. Staff Filter Horizontal Selector */}
-            <View style={styles.filterSection}>
-              <View style={styles.filterTitleRow}>
-                <User size={13} color="#475569" strokeWidth={2.2} />
-                <Text style={styles.filterSectionTitle}>Filter by Telecaller Staff:</Text>
-              </View>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.filterChipsRow}
-              >
-                <TouchableOpacity
-                  style={[styles.chip, staffFilter === "All" && styles.chipActive]}
-                  onPress={() => setStaffFilter("All")}
-                  activeOpacity={0.7}
-                >
-                  <Text style={[styles.chipText, staffFilter === "All" && styles.chipTextActive]}>
-                    All Staff ({totalAcademyCalls})
-                  </Text>
-                </TouchableOpacity>
-
-                {staffList.map((staff) => {
-                  const count = allCalls.filter((c) => (c.callerName || "").toLowerCase().includes(staff.toLowerCase())).length;
-                  const isSelected = staffFilter === staff;
-                  return (
-                    <TouchableOpacity
-                      key={staff}
-                      style={[styles.chip, isSelected && styles.chipActive]}
-                      onPress={() => setStaffFilter(staff)}
-                      activeOpacity={0.7}
-                    >
-                      <Text style={[styles.chipText, isSelected && styles.chipTextActive]}>
-                        {staff} ({count})
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
-            </View>
 
             {/* 4. Call Status Filter (All | Attended | Missed) */}
             <View style={styles.statusFilterRow}>

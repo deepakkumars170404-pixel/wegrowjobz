@@ -923,6 +923,18 @@ export default function SettingsPage() {
                             value="Expected Qualification (e.g. Any Degree, B.E, MBA)..."
                             className="w-full px-2.5 py-1.5 bg-white border border-purple-200 rounded-lg text-[11px] text-slate-400"
                           />
+                          <div className="grid grid-cols-2 gap-2">
+                            <input
+                              readOnly
+                              value="Exp Needed (Fresher / 1-2 Yrs)"
+                              className="px-2.5 py-1.5 bg-white border border-purple-200 rounded-lg text-[11px] text-slate-400"
+                            />
+                            <input
+                              readOnly
+                              value="Salary Range (e.g. 15k-25k)"
+                              className="px-2.5 py-1.5 bg-white border border-purple-200 rounded-lg text-[11px] text-slate-400"
+                            />
+                          </div>
                         </div>
                       ) : (
                         <div className="grid grid-cols-2 gap-2">
