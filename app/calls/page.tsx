@@ -408,15 +408,21 @@ export default function CallManagementPage() {
     });
   };
 
-  const handleExportExcel = () => {
+  const handleExportExcelForStaff = (staffTarget?: string) => {
+    const targetCalls = staffTarget
+      ? filteredOwnerCalls.filter((c) => (c.callerName || "").toLowerCase().includes(staffTarget.toLowerCase()))
+      : filteredOwnerCalls;
+    const attendedCnt = targetCalls.filter((c) => parseCallDurationSec(c) > 0 || c.outcome === "Attended Call").length;
+    const spokenSec = targetCalls.reduce((sum, c) => sum + parseCallDurationSec(c), 0);
+    const label = staffTarget || ownerStaffFilter;
     downloadStyledExcelReport({
-      reportTitle: "WEGROW JOBZ CRM - TELECALLING AUDIT REPORT",
-      staffName: ownerStaffFilter,
-      totalCalls: filteredTotalCalls,
-      totalAttendedCalls: filteredAttendedCalls,
-      totalSpokenSeconds: filteredSpokenSeconds,
-      calls: filteredOwnerCalls,
-      fileName: `WeGrow_Jobz_Calls_Report_${getISTDate()}.xls`,
+      reportTitle: `WEGROW JOBZ CRM - ${label.toUpperCase()} TELECALLING AUDIT REPORT`,
+      staffName: label,
+      totalCalls: targetCalls.length,
+      totalAttendedCalls: attendedCnt,
+      totalSpokenSeconds: spokenSec,
+      calls: targetCalls,
+      fileName: `WeGrow_Jobz_${label.replace(/\s+/g, "_")}_Calls_${getISTDate()}.xls`,
     });
   };
 
@@ -453,12 +459,24 @@ export default function CallManagementPage() {
           )}
           <button
             type="button"
-            onClick={handleExportExcel}
+            onClick={() => handleExportExcelForStaff()}
             className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 rounded-xl text-xs font-bold transition-all shadow-xs active:scale-95 cursor-pointer"
           >
             <span>📊 Daily Excel Report</span>
           </button>
-          {["Muthumeena"].map((staff) => (
+          {isSupervisor &&
+            ["Muthumeena", "Divya"].map((staff) => (
+              <button
+                key={`daily-${staff}`}
+                type="button"
+                onClick={() => handleExportExcelForStaff(staff)}
+                className="flex items-center gap-1 px-3 py-2 bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 rounded-xl text-xs font-bold transition-all shadow-xs active:scale-95 cursor-pointer"
+                title={`Download separate Daily Excel Report for ${staff}`}
+              >
+                <span>📊 {staff} Daily (.xls)</span>
+              </button>
+            ))}
+          {["Muthumeena", "Divya"].map((staff) => (
             <button
               key={`wk-${staff}`}
               type="button"
