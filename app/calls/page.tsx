@@ -379,9 +379,9 @@ export default function CallManagementPage() {
 
   const dynamicStaffList = useMemo(() => ["Muthumeena", "Divya"], []);
 
-  const handleDownloadWeeklyStaff = async (staffName: string) => {
+  const handleDownloadPeriodStaff = async (staffName: string, period: "weekly" | "monthly") => {
     const toDate = getISTDate(undefined, 0);
-    const fromDate = getISTDate(undefined, -6);
+    const fromDate = period === "monthly" ? `${toDate.slice(0, 7)}-01` : getISTDate(undefined, -6);
     let attRecords: any[] = [];
     try {
       const res = await fetch("/api/attendance", { cache: "no-store" });
@@ -480,11 +480,22 @@ export default function CallManagementPage() {
             <button
               key={`wk-${staff}`}
               type="button"
-              onClick={() => handleDownloadWeeklyStaff(staff)}
+              onClick={() => handleDownloadPeriodStaff(staff, "weekly")}
               className="flex items-center gap-1 px-3 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 rounded-xl text-xs font-bold transition-all shadow-xs active:scale-95 cursor-pointer"
               title={`Download last 7 days Attendance + Calls Excel for ${staff}`}
             >
               <span>📥 {staff} Weekly (.xls)</span>
+            </button>
+          ))}
+          {["Muthumeena", "Divya"].map((staff) => (
+            <button
+              key={`mo-${staff}`}
+              type="button"
+              onClick={() => handleDownloadPeriodStaff(staff, "monthly")}
+              className="flex items-center gap-1 px-3 py-2 bg-purple-50 hover:bg-purple-100 text-purple-800 border border-purple-200 rounded-xl text-xs font-bold transition-all shadow-xs active:scale-95 cursor-pointer"
+              title={`Download this month's Attendance + Calls Excel for ${staff}`}
+            >
+              <span>📅 {staff} Monthly (.xls)</span>
             </button>
           ))}
           <span className="text-xs font-bold text-slate-700 bg-slate-100 px-3.5 py-2 rounded-xl border border-slate-200">
