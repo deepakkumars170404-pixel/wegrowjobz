@@ -849,7 +849,21 @@ export default function CallManagementPage() {
                       </div>
                       <div>
                         <div className="flex items-center gap-2">
-                          <h4 className="font-bold text-slate-900 text-sm">{call.studentName}</h4>
+                          <h4 className="font-bold text-slate-900 text-sm">
+                            {(() => {
+                              const rawName = String(call.studentName || "").trim();
+                              const isGen = !rawName || /^(job candidate|incoming candidate|candidate|unknown|call:|incoming:)/i.test(rawName);
+                              if (isGen) {
+                                const p10 = cleanPhone10(call.studentPhone);
+                                const ml = leads.find((l) => l.id === call.leadId) || (p10 ? leads.find((l) => cleanPhone10(l.phone) === p10) : undefined);
+                                const mlName = String(ml?.studentName || "").trim();
+                                if (mlName && !/^(job candidate|incoming candidate|candidate|unknown|call:|incoming:)/i.test(mlName)) {
+                                  return mlName;
+                                }
+                              }
+                              return rawName || "Candidate";
+                            })()}
+                          </h4>
                           <span className="font-mono text-xs font-semibold text-slate-600 bg-white px-2 py-0.5 rounded border border-slate-200">
                             {call.studentPhone}
                           </span>

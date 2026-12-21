@@ -549,7 +549,6 @@ export const ApiService = {
           qualification: record.qualification || null,
           passed_out_year: record.passedOutYear || null,
           college_name: record.collegeName || null,
-          ...((record as any).city ? { city: (record as any).city } : {}),
           remarks: combinedRemarks,
         };
 
