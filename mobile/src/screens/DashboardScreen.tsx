@@ -198,6 +198,11 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({ onAddManualCal
     setSyncing(true);
     try {
       const res = await ApiService.syncPendingCalls();
+      try {
+        const s = await StorageService.getSettings();
+        const att = await StorageService.getTodayAttendance(s.callerName || "Muthumeena");
+        if (att) await ApiService.syncAttendanceRecord(att);
+      } catch {}
       const fresh = await ApiService.fetchAllCalls();
       if (fresh.calls) {
         setAllCalls(fresh.calls);

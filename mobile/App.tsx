@@ -163,8 +163,28 @@ export default function App() {
         })
         .catch(() => {});
 
-      // Sync offline calls in background
-      ApiService.syncPendingCalls().catch(() => {});
+      // Sync offline calls & attendance in background immediately on launch
+      const runAutoCloudSync = async () => {
+        try {
+          await ApiService.syncPendingCalls();
+        } catch {}
+        try {
+          const s = await StorageService.getSettings();
+          const staff = (s.callerName || "Muthumeena") as StaffMember;
+          const att = await StorageService.getTodayAttendance(staff);
+          if (att) {
+            await ApiService.syncAttendanceRecord(att);
+          }
+        } catch {}
+      };
+      runAutoCloudSync();
+
+      const autoSyncTimer = setInterval(runAutoCloudSync, 30000);
+      const appStateSub = AppState.addEventListener("change", (nextState: AppStateStatus) => {
+        if (nextState === "active") {
+          runAutoCloudSync();
+        }
+      });
 
       // Check for In-App Updates on Launch
       setTimeout(async () => {

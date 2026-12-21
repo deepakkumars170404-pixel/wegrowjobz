@@ -716,80 +716,91 @@ export const ApiService = {
       let existingName: string = data.isIncoming ? "Incoming Candidate" : "Job Candidate";
       let isNewCandidate = false;
 
+      let autoSynced = false;
       // 1. Direct Supabase query to see if candidate is already in database
       if (isSupabaseReady() && supabaseMobile) {
-        const { data: found } = await supabaseMobile
-          .from("jobz_leads")
-          .select("id, student_name, phone, status, assigned_caller")
-          .ilike("phone", `%${cleanDigits}%`)
-          .limit(1)
-          .maybeSingle();
+        try {
+          const { data: found } = await supabaseMobile
+            .from("jobz_leads")
+            .select("id, student_name, phone, status, assigned_caller")
+            .ilike("phone", `%${cleanDigits}%`)
+            .limit(1)
+            .maybeSingle();
 
-        if (found?.id) {
-          existingLeadId = found.id;
-          if (found.student_name) existingName = found.student_name;
-        } else {
-          // Brand new candidate: create an entry so this number is NEVER lost in CRM!
-          isNewCandidate = true;
-          const newLeadId = `lead-inc-${startMs}`;
-          existingLeadId = newLeadId;
-          await supabaseMobile.from("jobz_leads").insert([
-            {
-              id: newLeadId,
-              student_name: data.isIncoming ? `Incoming: ${cleanDigits}` : `Call: ${cleanDigits}`,
-              phone: cleanDigits,
-              lead_source: data.isIncoming ? "Office SIM Incoming" : "Office SIM Outgoing",
-              assigned_caller: data.callerName || "Muthumeena",
-              status: "New",
-              priority: "Warm",
-              stage: "New Enquiry",
-              enquiry_date: localDateStr,
-              created_at: new Date(startMs).toISOString(),
-            },
-          ]);
-        }
+          if (found?.id) {
+            existingLeadId = found.id;
+            if (found.student_name) existingName = found.student_name;
+          } else {
+            // Brand new candidate: create an entry so this number is NEVER lost in CRM!
+            isNewCandidate = true;
+            const newLeadId = `lead-inc-${startMs}`;
+            existingLeadId = newLeadId;
+            await supabaseMobile.from("jobz_leads").insert([
+              {
+                id: newLeadId,
+                student_name: data.isIncoming ? `Incoming: ${cleanDigits}` : `Call: ${cleanDigits}`,
+                phone: cleanDigits,
+                lead_source: data.isIncoming ? "Office SIM Incoming" : "Office SIM Outgoing",
+                assigned_caller: data.callerName || "Muthumeena",
+                status: "New",
+                priority: "Warm",
+                stage: "New Enquiry",
+                enquiry_date: localDateStr,
+                created_at: new Date(startMs).toISOString(),
+              },
+            ]);
+          }
 
-        // 2. Direct insert into Supabase jobz_calls so every call is recorded immediately
-        const autoCallId = `CR-AUTO-${startMs}`;
-        const autoCallPayload: any = {
-          id: autoCallId,
-          lead_id: existingLeadId,
-          student_name: existingName,
-          phone: cleanDigits,
-          caller_name: data.callerName || "Muthumeena",
-          call_date: localDateStr,
-          call_time: startTimeStr,
-          duration: formattedDur,
-          duration_formatted: `${dur} seconds`,
-          duration_seconds: dur,
-          from_time: startTimeStr,
-          end_time: endTimeStr,
-          outcome: data.isMissed ? "Not Attended Call" : dur > 0 ? "Attended Call" : "Not Attended Call",
-          mindset: disposition,
-          course_interested: "Office SIM Call",
-          remarks: `Auto-recorded from Office SIM (${data.callType}). Spoke for ${formattedDur} (${startTimeStr} - ${endTimeStr}).`,
-        };
-        await supabaseMobile.from("jobz_calls").upsert(autoCallPayload, { onConflict: "id" });
+          // 2. Direct insert into Supabase jobz_calls so every call is recorded immediately
+          const autoCallId = `CR-AUTO-${startMs}`;
+          const autoCallPayload: any = {
+            id: autoCallId,
+            lead_id: existingLeadId,
+            student_name: existingName,
+            phone: cleanDigits,
+            caller_name: data.callerName || "Muthumeena",
+            call_date: localDateStr,
+            call_time: startTimeStr,
+            duration: formattedDur,
+            duration_formatted: `${dur} seconds`,
+            duration_seconds: dur,
+            from_time: startTimeStr,
+            end_time: endTimeStr,
+            outcome: data.isMissed ? "Not Attended Call" : dur > 0 ? "Attended Call" : "Not Attended Call",
+            mindset: disposition,
+            course_interested: "Office SIM Call",
+            remarks: `Auto-recorded from Office SIM (${data.callType}). Spoke for ${formattedDur} (${startTimeStr} - ${endTimeStr}).`,
+          };
+          const { error: acErr } = await supabaseMobile.from("jobz_calls").upsert(autoCallPayload, { onConflict: "id" });
+          if (!acErr) autoSynced = true;
+        } catch {}
       }
 
-      // 3. Also log into local call records
+      // 3. Also log into local call records (and queue in pendingCalls if offline so auto-sync uploads it later!)
       const callRecord: CallRecord = {
-        id: `call-auto-${startMs}`,
+        id: `CR-AUTO-${startMs}`,
         leadId: existingLeadId || `inq-${cleanDigits}`,
         studentName: existingName,
         phone: cleanDigits,
         callerName: data.callerName || "Muthumeena",
+        callDate: localDateStr,
+        callType: data.callType,
+        outcome: data.isMissed ? "Not Attended Call" : dur > 0 ? "Attended Call" : "Not Attended Call",
         disposition,
         durationSeconds: dur,
         formattedDuration: formattedDur,
         callStartTime: startTimeStr,
         callEndTime: endTimeStr,
-        notes: `Office SIM ${data.isIncoming ? "Incoming" : "Call"} (${data.callType})`,
+        notes: `Auto-recorded from Office SIM (${data.callType}). Spoke for ${formattedDur} (${startTimeStr} - ${endTimeStr}).`,
+        remarks: `Auto-recorded from Office SIM (${data.callType}). Spoke for ${formattedDur} (${startTimeStr} - ${endTimeStr}).`,
         timestamp: startMs,
-        syncedToCrm: true,
+        syncedToCrm: autoSynced,
       };
 
       await StorageService.addCallRecord(callRecord);
+      if (!autoSynced) {
+        await StorageService.addPendingCall(callRecord);
+      }
       return { success: true, leadId: existingLeadId || undefined, isNewCandidate };
     } catch (e) {
       console.warn("autoLogOfficeCall error:", e);
