@@ -338,6 +338,9 @@ export const CallModal: React.FC<CallModalProps> = ({
       return preferredDomain;
     })();
 
+    const finalDisposition: CallDisposition =
+      disposition || (nextFollowUpDate.trim() ? "Follow-up" : disposition);
+
     const record: CallRecord = {
       id: editingCall?.id || `CR-${Date.now()}`,
       leadId: lead.id,
@@ -348,9 +351,9 @@ export const CallModal: React.FC<CallModalProps> = ({
       phone: finalPhone,
       callerName,
       callDate: editingCall?.callDate || getISTDate(),
-      disposition,
+      disposition: finalDisposition,
       outcome: durationSec > 0 ? "Attended Call" : "Not Attended Call",
-      mindset: disposition,
+      mindset: finalDisposition,
       durationSeconds: durationSec,
       formattedDuration,
       courseInterested: isJobz ? finalPreferredDomain : courseInterested,
@@ -1055,24 +1058,27 @@ export const CallModal: React.FC<CallModalProps> = ({
                     showsHorizontalScrollIndicator={false}
                     contentContainerStyle={styles.chipsScrollContainer}
                   >
-                    {[
-                      { label: "Today", days: 0 },
-                      { label: "Tomorrow", days: 1 },
-                      { label: "+2 Days", days: 2 },
-                      { label: "+3 Days", days: 3 },
-                      { label: "Next Week", days: 7 },
-                    ].map((item) => {
-                      const targetDate = formatOffsetDate(item.days);
+                    {[0, 1, 2, 3, 4, 5, 7].map((days) => {
+                      const d = next14Days[days];
+                      const targetDate = d ? d.dateStr : formatOffsetDate(days);
+                      const label =
+                        days === 0
+                          ? `Today (${d?.dayName || ""})`
+                          : days === 1
+                          ? `Tomorrow (${d?.dayName || ""})`
+                          : days === 7
+                          ? `Next ${d?.dayName || "Wk"} ${d?.dayNum || ""}`
+                          : `${d?.dayName || `+${days}d`} ${d?.dayNum || ""}`;
                       const isSelected = nextFollowUpDate === targetDate;
                       return (
                         <TouchableOpacity
-                          key={item.label}
+                          key={targetDate}
                           style={[styles.dateChip, isSelected && styles.dateChipActive]}
                           onPress={() => setNextFollowUpDate(targetDate)}
                           activeOpacity={0.7}
                         >
                           <Text style={[styles.dateChipText, isSelected && styles.dateChipTextActive]}>
-                            {item.label}
+                            {label}
                           </Text>
                         </TouchableOpacity>
                       );

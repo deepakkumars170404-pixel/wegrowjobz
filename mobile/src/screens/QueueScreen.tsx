@@ -154,10 +154,12 @@ export const QueueScreen: React.FC<QueueScreenProps> = ({ onOpenCallModal, appMo
           return false;
         }
         const hasDueFu = isValidFu && rawFu <= todayStr;
-        const st = String(l.status || "").toLowerCase();
+        const st = String(l.status || "").toLowerCase().trim();
         const lastOut = String(l.lastCallOutcome || "").toLowerCase();
+        const lastCallDay = String(l.lastCallDate || "").slice(0, 10);
         const hasSpokenCall =
-          Array.isArray(l.callHistory) && l.callHistory.some((c) => (c.durationSeconds || 0) > 0);
+          (Array.isArray(l.callHistory) && l.callHistory.some((c) => (c.durationSeconds || 0) > 0)) ||
+          lastOut.includes("attended call");
         const isNotAnswered =
           st.includes("not answered") ||
           st.includes("not attended") ||
@@ -166,28 +168,44 @@ export const QueueScreen: React.FC<QueueScreenProps> = ({ onOpenCallModal, appMo
           lastOut.includes("not attended") ||
           lastOut.includes("missed");
 
-        const isCompletedStatus =
-          st === "interested" ||
+        // Permanently closed leads NEVER reappear in Queue (even if a date exists)
+        const isPermanentlyClosed =
           st === "not interested" ||
-          st === "shortlisted" ||
-          st === "placed" ||
           st === "lost" ||
+          st === "placed" ||
           st === "closed" ||
-          st === "requirement open" ||
           st === "not hiring";
-
-        // If already spoken or completed, hide from Queue (unless explicitly scheduled as Follow-up due today/earlier)
-        if ((hasSpokenCall || isCompletedStatus) && !(hasDueFu && st === "follow-up")) {
+        if (isPermanentlyClosed) {
           return false;
         }
-        // If called today and Not Answered (0s), hide for rest of today -> auto-appears next day as 2nd Follow-up!
-        const lastCallDay = String(l.lastCallDate || "").slice(0, 10);
+
+        // If called today and Not Answered (0s), hide for rest of today -> auto-appears next day!
         if (isNotAnswered && lastCallDay === todayStr) {
           return false;
         }
-        // If called before with no spoken duration and NOT marked Not Answered, keep only if uncalled or Not Answered or Follow-up due
-        if (!isNotAnswered && (l.callCount || 0) > 0 && !hasDueFu) {
-          return false;
+
+        // Any pending Follow-up scheduled for today or earlier MUST appear automatically
+        // (even if status is blank, Call Later, Busy, Interested, Requirement Open, or Follow-up),
+        // unless already spoken ON/AFTER the follow-up date with a non-Follow-up status.
+        if (hasDueFu) {
+          if (hasSpokenCall && lastCallDay >= rawFu && st !== "follow-up") {
+            return false;
+          }
+          // Fall through to Staff / Priority / Day filters below
+        } else {
+          const isCompletedStatus =
+            st === "interested" ||
+            st === "shortlisted" ||
+            st === "requirement open";
+
+          // No due follow-up: hide already spoken or completed leads
+          if (hasSpokenCall || isCompletedStatus) {
+            return false;
+          }
+          // If called before with no spoken duration and NOT marked Not Answered, hide
+          if (!isNotAnswered && (l.callCount || 0) > 0) {
+            return false;
+          }
         }
       }
 

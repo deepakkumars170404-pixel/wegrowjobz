@@ -96,6 +96,7 @@ export const ApiService = {
         let spokenPhones = new Set<string>();
         let missedCountByPhone = new Map<string, number>();
         let lastMissedDateByPhone = new Map<string, string>();
+        let lastSpokenDateByPhone = new Map<string, string>();
         try {
           const [{ data: fuData, error: fuErr }, { data: scData }] = await Promise.all([
             supabaseMobile.from(followUpsTable).select("*").neq("status", "Completed"),
@@ -111,11 +112,13 @@ export const ApiService = {
             scData.forEach((sc: any) => {
               const p10 = String(sc.phone || "").replace(/\D/g, "").slice(-10);
               if (p10.length < 7) return;
+              const cDate = String(sc.call_date || "").slice(0, 10);
               if ((sc.duration_seconds || 0) > 0) {
                 spokenPhones.add(p10);
+                const prevSp = lastSpokenDateByPhone.get(p10) || "";
+                if (cDate > prevSp) lastSpokenDateByPhone.set(p10, cDate);
               } else {
                 missedCountByPhone.set(p10, (missedCountByPhone.get(p10) || 0) + 1);
-                const cDate = String(sc.call_date || "").slice(0, 10);
                 const prev = lastMissedDateByPhone.get(p10) || "";
                 if (cDate > prev) lastMissedDateByPhone.set(p10, cDate);
               }
@@ -138,6 +141,12 @@ export const ApiService = {
             const hasPhoneSpoken = clean.length >= 7 && spokenPhones.has(clean);
             const missedCnt = clean.length >= 7 ? (missedCountByPhone.get(clean) || 0) : 0;
             const lastMissedDate = clean.length >= 7 ? (lastMissedDateByPhone.get(clean) || "") : "";
+            const lastSpokenDate = clean.length >= 7 ? (lastSpokenDateByPhone.get(clean) || "") : "";
+            const latestCallDate =
+              [String(l.last_call_date || "").slice(0, 10), lastMissedDate, lastSpokenDate]
+                .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))
+                .sort()
+                .pop() || "";
 
             return {
               id: l.id,
@@ -155,15 +164,15 @@ export const ApiService = {
               nextFollowUpDate: fuDate,
               nextFollowUpTime: fuTime,
               assignedCaller: l.assigned_caller || (matchingFu ? matchingFu.caller_name : "") || "",
-              status: l.status || "Interested",
+              status: l.status || (fuDate ? "Follow-up" : "New"),
               priority: l.priority || "Warm",
-              stage: l.stage || (fuDate ? "Call Scheduled" : "Interested"),
+              stage: l.stage || (fuDate ? "Call Scheduled" : "New Enquiry"),
               callCount: hasPhoneSpoken
                 ? Math.max(1, l.call_count || 1)
                 : missedCnt > 0
                 ? Math.max(missedCnt, l.call_count || 0)
                 : (l.call_count || (l.calls ? l.calls.length : 0)),
-              lastCallDate: lastMissedDate || l.last_call_date || "",
+              lastCallDate: latestCallDate || l.last_call_date || "",
               lastCallOutcome: hasPhoneSpoken
                 ? "Attended Call"
                 : missedCnt > 0
@@ -460,7 +469,7 @@ export const ApiService = {
         ? "Counselling Scheduled"
         : record.disposition === "Joined"
         ? "Admitted"
-        : record.disposition;
+        : record.disposition || (record.nextFollowUpDate ? "Follow-up" : "");
 
     const dateStr = record.callDate || getISTDate(record.timestamp || Date.now());
     const endMs = record.timestamp || Date.now();
