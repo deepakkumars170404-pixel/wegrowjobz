@@ -175,6 +175,7 @@ export default function App() {
           if (att) {
             await ApiService.syncAttendanceRecord(att);
           }
+          await ApiService.backfillTodayOfficeCallsFromDevice(staff);
         } catch {}
       };
       runAutoCloudSync();

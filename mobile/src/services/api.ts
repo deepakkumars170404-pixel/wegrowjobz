@@ -706,11 +706,10 @@ export const ApiService = {
       const endTimeStr = formatTime(new Date(endMs));
       const formattedDur = `${Math.floor(dur / 60)}m ${dur % 60}s`;
 
-      const disposition: CallDisposition = data.isMissed
-        ? "Not Answered"
-        : data.isIncoming
-        ? "Interested"
-        : "Interested";
+      const disposition: CallDisposition =
+        data.isMissed || dur === 0
+          ? "Not Answered"
+          : ("" as CallDisposition);
 
       let existingLeadId: string | null = null;
       let existingName: string = data.isIncoming ? "Incoming Candidate" : "Job Candidate";
@@ -830,6 +829,141 @@ export const ApiService = {
       await StorageService.savePendingCalls(remaining);
     }
     return { syncedCount: successCount };
+  },
+
+  async backfillTodayOfficeCallsFromDevice(callerName: string): Promise<{ uploadedCount: number }> {
+    if (!isSupabaseReady() || !supabaseMobile) return { uploadedCount: 0 };
+    try {
+      const deviceLogs = await TelephonyService.getTodayOfficeCallLogs();
+      if (!deviceLogs || deviceLogs.length === 0) return { uploadedCount: 0 };
+
+      const today = getISTDate();
+      // Fetch existing today's call IDs & (phone + call_time) signatures to avoid duplicates
+      const { data: existingRows } = await supabaseMobile
+        .from("jobz_calls")
+        .select("id, phone, call_time")
+        .eq("call_date", today);
+
+      const existingIds = new Set<string>();
+      const existingSigs = new Set<string>();
+      if (Array.isArray(existingRows)) {
+        for (const r of existingRows) {
+          if (r.id) existingIds.add(String(r.id));
+          const p10 = String(r.phone || "").replace(/\D/g, "").slice(-10);
+          const tKey = String(r.call_time || "").replace(/[^0-9a-zA-Z]/g, "").toLowerCase();
+          if (p10 && tKey) existingSigs.add(`${p10}_${tKey}`);
+        }
+      }
+
+      // Fetch lead name map for today's missing phone numbers
+      const missingLogs = deviceLogs.filter((dl) => {
+        const p10 = String(dl.number || "").replace(/\D/g, "").slice(-10);
+        if (p10.length < 7) return false;
+        const ts = Math.round(dl.timestamp || 0);
+        const startTimeStr = formatISTTimeSec(new Date(ts));
+        const tKey = startTimeStr.replace(/[^0-9a-zA-Z]/g, "").toLowerCase();
+        const autoId = `CR-AUTO-${ts}`;
+        return !existingIds.has(autoId) && !existingSigs.has(`${p10}_${tKey}`);
+      });
+
+      if (missingLogs.length === 0) return { uploadedCount: 0 };
+
+      const phoneSet = Array.from(
+        new Set(missingLogs.map((l) => String(l.number || "").replace(/\D/g, "").slice(-10)).filter((p) => p.length >= 7))
+      );
+
+      const leadMap = new Map<string, { id: string; name: string }>();
+      try {
+        const { data: leadsData } = await supabaseMobile
+          .from("jobz_leads")
+          .select("id, student_name, phone")
+          .in("phone", phoneSet);
+        if (Array.isArray(leadsData)) {
+          for (const ld of leadsData) {
+            const p10 = String(ld.phone || "").replace(/\D/g, "").slice(-10);
+            if (p10 && !leadMap.has(p10)) {
+              leadMap.set(p10, { id: ld.id, name: ld.student_name || "Job Candidate" });
+            }
+          }
+        }
+      } catch {}
+
+      let uploaded = 0;
+      const payloads: any[] = [];
+      for (const dl of missingLogs) {
+        const ts = Math.round(dl.timestamp || 0);
+        if (ts <= 0) continue;
+        const p10 = String(dl.number || "").replace(/\D/g, "").slice(-10);
+        if (p10.length < 7) continue;
+
+        const isMissed = dl.callType === "MISSED" || dl.callType === "REJECTED";
+        const isIncoming = dl.callType === "INCOMING" || isMissed;
+        const dur = isMissed ? 0 : Math.max(0, dl.durationSeconds || 0);
+        const startDate = new Date(ts);
+        const callDateStr = getISTDate(startDate);
+        const startTimeStr = formatISTTimeSec(startDate);
+        const endTimeStr = formatISTTimeSec(new Date(ts + dur * 1000));
+        const formattedDur = `${Math.floor(dur / 60)}m ${dur % 60}s`;
+
+        let matched = leadMap.get(p10);
+        let leadId = matched?.id || `lead-inc-${ts}`;
+        let studentName = matched?.name || (isIncoming ? `Incoming: ${p10}` : `Call: ${p10}`);
+
+        if (!matched) {
+          try {
+            await supabaseMobile.from("jobz_leads").upsert(
+              {
+                id: leadId,
+                student_name: studentName,
+                phone: p10,
+                lead_source: isIncoming ? "Office SIM Incoming" : "Office SIM Outgoing",
+                assigned_caller: callerName || "Muthumeena",
+                status: "New",
+                priority: "Warm",
+                stage: "New Enquiry",
+                enquiry_date: callDateStr,
+                created_at: new Date(ts).toISOString(),
+              },
+              { onConflict: "id" }
+            );
+            leadMap.set(p10, { id: leadId, name: studentName });
+          } catch {}
+        }
+
+        payloads.push({
+          id: `CR-AUTO-${ts}`,
+          lead_id: leadId,
+          student_name: studentName,
+          phone: p10,
+          caller_name: callerName || "Muthumeena",
+          call_date: callDateStr,
+          call_time: startTimeStr,
+          duration: formattedDur,
+          duration_formatted: `${dur} seconds`,
+          duration_seconds: dur,
+          from_time: startTimeStr,
+          end_time: endTimeStr,
+          outcome: dur > 0 ? "Attended Call" : "Not Attended Call",
+          mindset: isMissed || dur === 0 ? "Not Answered" : "",
+          course_interested: "Office SIM Call",
+          remarks: `Auto-recorded from Office SIM (${dl.callType}). Spoke for ${formattedDur} (${startTimeStr} - ${endTimeStr}).`,
+        });
+      }
+
+      if (payloads.length > 0) {
+        // Upload in chunks of 25
+        for (let i = 0; i < payloads.length; i += 25) {
+          const chunk = payloads.slice(i, i + 25);
+          const { error } = await supabaseMobile.from("jobz_calls").upsert(chunk, { onConflict: "id" });
+          if (!error) uploaded += chunk.length;
+        }
+      }
+
+      return { uploadedCount: uploaded };
+    } catch (e) {
+      console.warn("backfillTodayOfficeCallsFromDevice error:", e);
+      return { uploadedCount: 0 };
+    }
   },
 
   async syncAttendanceRecord(att: any): Promise<boolean> {

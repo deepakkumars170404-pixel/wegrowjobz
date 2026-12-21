@@ -218,6 +218,27 @@ export const TelephonyService = {
     }
   },
 
+  async getTodayOfficeCallLogs(): Promise<
+    Array<{
+      number: string;
+      durationSeconds: number;
+      timestamp: number;
+      rawCallType: number;
+      callType: string;
+      phoneAccountId?: string;
+    }>
+  > {
+    if (Platform.OS === "android" && WegrowTelephony?.getTodayOfficeCallLogs) {
+      try {
+        const res = await WegrowTelephony.getTodayOfficeCallLogs();
+        return Array.isArray(res) ? res : [];
+      } catch (e) {
+        console.warn("getTodayOfficeCallLogs error:", e);
+      }
+    }
+    return [];
+  },
+
   async getLastCallLog(phoneNumber?: string): Promise<{
     number: string;
     durationSeconds: number;

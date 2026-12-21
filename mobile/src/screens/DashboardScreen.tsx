@@ -200,8 +200,21 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({ onAddManualCal
       const res = await ApiService.syncPendingCalls();
       try {
         const s = await StorageService.getSettings();
-        const att = await StorageService.getTodayAttendance(s.callerName || "Muthumeena");
+        const staff = s.callerName || "Muthumeena";
+        const att = await StorageService.getTodayAttendance(staff);
         if (att) await ApiService.syncAttendanceRecord(att);
+        const backfill = await ApiService.backfillTodayOfficeCallsFromDevice(staff);
+        const fresh = await ApiService.fetchAllCalls();
+        if (fresh.calls) {
+          setAllCalls(fresh.calls);
+        }
+        const totalSynced = res.syncedCount + backfill.uploadedCount;
+        if (totalSynced > 0) {
+          Alert.alert("Cloud Synced", `Uploaded ${totalSynced} missing/offline calls (${backfill.uploadedCount} from Phone CallLog) to Supabase CRM!`);
+        } else {
+          Alert.alert("All Synced", `All phone dialer calls are synced! (${fresh.calls.length} total)`);
+        }
+        return;
       } catch {}
       const fresh = await ApiService.fetchAllCalls();
       if (fresh.calls) {

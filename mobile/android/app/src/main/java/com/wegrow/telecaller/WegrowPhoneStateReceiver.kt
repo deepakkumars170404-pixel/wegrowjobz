@@ -149,7 +149,7 @@ class WegrowPhoneStateReceiver : BroadcastReceiver() {
                     CallLog.Calls.PHONE_ACCOUNT_ID
                 )
 
-                val minDate = System.currentTimeMillis() - 120000L
+                val minDate = System.currentTimeMillis() - 600000L
                 val cursor = context.contentResolver.query(
                     uri,
                     projection,
@@ -161,7 +161,7 @@ class WegrowPhoneStateReceiver : BroadcastReceiver() {
                 cursor?.use {
                     val recentList = mutableListOf<Map<String, Any>>()
                     var scanned = 0
-                    while (it.moveToNext() && scanned < 6) {
+                    while (it.moveToNext() && scanned < 30) {
                         scanned++
                         val numIdx = it.getColumnIndex(CallLog.Calls.NUMBER)
                         val durIdx = it.getColumnIndex(CallLog.Calls.DURATION)
@@ -474,7 +474,7 @@ class WegrowPhoneStateReceiver : BroadcastReceiver() {
                         put("phone", phone10)
                         put("callerName", savedStaff)
                         put("callDate", callDateStr)
-                        put("disposition", if (isMissed) "Not Answered" else "Interested")
+                        put("disposition", if (isMissed || effectiveDur == 0) "Not Answered" else "")
                         put("courseInterested", "Office SIM Call")
                         put("durationSeconds", effectiveDur)
                         put("callStartTime", startStr)
@@ -524,6 +524,7 @@ class WegrowPhoneStateReceiver : BroadcastReceiver() {
         } else if (stateStr == TelephonyManager.EXTRA_STATE_IDLE) {
             Handler(Looper.getMainLooper()).postDelayed({ checkAndNotifyOfficeCall(context) }, 900)
             Handler(Looper.getMainLooper()).postDelayed({ checkAndNotifyOfficeCall(context) }, 2200)
+            Handler(Looper.getMainLooper()).postDelayed({ checkAndNotifyOfficeCall(context) }, 4500)
         }
         lastState = stateStr
     }

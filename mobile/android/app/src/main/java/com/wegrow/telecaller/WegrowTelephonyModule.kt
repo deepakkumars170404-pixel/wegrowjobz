@@ -945,6 +945,117 @@ class WegrowTelephonyModule(private val reactContext: ReactApplicationContext) :
     }
 
     @ReactMethod
+    fun getTodayOfficeCallLogs(promise: Promise) {
+        try {
+            val arr = Arguments.createArray()
+            if (androidx.core.content.ContextCompat.checkSelfPermission(
+                    reactContext,
+                    android.Manifest.permission.READ_CALL_LOG
+                ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+            ) {
+                promise.resolve(arr)
+                return
+            }
+
+            val prefs = getOfficeSimPrefs()
+            val isConfigured = prefs.getBoolean("office_sim_configured", false)
+            val officeSlot = prefs.getInt("office_sim_slot", -1)
+            val officeSubId = prefs.getInt("office_sim_sub_id", -1)
+            val officeHandleId = prefs.getString("office_sim_handle_id", "") ?: ""
+            val officeIccId = prefs.getString("office_sim_iccid", "") ?: ""
+
+            // Start of today in IST (Asia/Kolkata)
+            val cal = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("Asia/Kolkata")).apply {
+                set(java.util.Calendar.HOUR_OF_DAY, 0)
+                set(java.util.Calendar.MINUTE, 0)
+                set(java.util.Calendar.SECOND, 0)
+                set(java.util.Calendar.MILLISECOND, 0)
+            }
+            val startOfTodayMs = cal.timeInMillis
+
+            val uri = android.provider.CallLog.Calls.CONTENT_URI
+            val projection = arrayOf(
+                android.provider.CallLog.Calls.NUMBER,
+                android.provider.CallLog.Calls.DURATION,
+                android.provider.CallLog.Calls.DATE,
+                android.provider.CallLog.Calls.TYPE,
+                android.provider.CallLog.Calls.PHONE_ACCOUNT_ID
+            )
+
+            val cursor = reactContext.contentResolver.query(
+                uri,
+                projection,
+                "${android.provider.CallLog.Calls.DATE} >= ?",
+                arrayOf(startOfTodayMs.toString()),
+                "${android.provider.CallLog.Calls.DATE} DESC"
+            )
+
+            cursor?.use {
+                val numIdx = it.getColumnIndex(android.provider.CallLog.Calls.NUMBER)
+                val durIdx = it.getColumnIndex(android.provider.CallLog.Calls.DURATION)
+                val dateIdx = it.getColumnIndex(android.provider.CallLog.Calls.DATE)
+                val typeIdx = it.getColumnIndex(android.provider.CallLog.Calls.TYPE)
+                val accountIdIdx = it.getColumnIndex(android.provider.CallLog.Calls.PHONE_ACCOUNT_ID)
+
+                var count = 0
+                while (it.moveToNext() && count < 500) {
+                    count++
+                    val phoneAccountId = if (accountIdIdx != -1) it.getString(accountIdIdx) ?: "" else ""
+
+                    if (isConfigured) {
+                        val matchesHandle = officeHandleId.isNotEmpty() && (
+                            phoneAccountId == officeHandleId ||
+                            phoneAccountId.contains(officeHandleId, ignoreCase = true) ||
+                            officeHandleId.contains(phoneAccountId, ignoreCase = true)
+                        )
+                        val matchesIcc = officeIccId.isNotEmpty() && (
+                            phoneAccountId == officeIccId ||
+                            phoneAccountId.contains(officeIccId, ignoreCase = true) ||
+                            officeIccId.contains(phoneAccountId, ignoreCase = true)
+                        )
+                        val matchesSub = officeSubId != -1 && (
+                            phoneAccountId == "$officeSubId" ||
+                            phoneAccountId.endsWith("$officeSubId")
+                        )
+                        val matchesSlot = officeSlot != -1 && (
+                            phoneAccountId == "$officeSlot" ||
+                            (phoneAccountId.isEmpty() && officeSlot == 0)
+                        )
+                        if (!matchesHandle && !matchesSub && !matchesIcc && !matchesSlot) {
+                            continue
+                        }
+                    }
+
+                    val rawNum = if (numIdx != -1) it.getString(numIdx) ?: "" else ""
+                    val durationSecs = if (durIdx != -1) it.getInt(durIdx) else 0
+                    val timestamp = if (dateIdx != -1) it.getLong(dateIdx) else 0L
+                    val callType = if (typeIdx != -1) it.getInt(typeIdx) else 0
+
+                    val map = Arguments.createMap().apply {
+                        putString("number", rawNum)
+                        putInt("durationSeconds", durationSecs)
+                        putDouble("timestamp", timestamp.toDouble())
+                        putInt("rawCallType", callType)
+                        putString("callType", when (callType) {
+                            android.provider.CallLog.Calls.INCOMING_TYPE -> "INCOMING"
+                            android.provider.CallLog.Calls.MISSED_TYPE -> "MISSED"
+                            android.provider.CallLog.Calls.REJECTED_TYPE -> "REJECTED"
+                            android.provider.CallLog.Calls.OUTGOING_TYPE -> "OUTGOING"
+                            else -> "UNKNOWN"
+                        })
+                        putString("phoneAccountId", phoneAccountId)
+                    }
+                    arr.pushMap(map)
+                }
+            }
+            promise.resolve(arr)
+        } catch (e: Exception) {
+            Log.w(TAG, "getTodayOfficeCallLogs error: ${e.message}")
+            promise.resolve(Arguments.createArray())
+        }
+    }
+
+    @ReactMethod
     fun getAppVersionInfo(promise: Promise) {
         try {
             val pInfo = reactContext.packageManager.getPackageInfo(reactContext.packageName, 0)
