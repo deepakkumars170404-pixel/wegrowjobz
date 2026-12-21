@@ -209,8 +209,11 @@ export const CallModal: React.FC<CallModalProps> = ({
       };
 
       const savedDomain = cleanDomain(lead.preferredDomain || lead.courseInterested);
-      setCallCategory("candidate");
-      setCompanyName("");
+      const editRem = String(editingCall?.remarks || editingCall?.notes || "");
+      const isEditingHr = Boolean(editingCall && /\[HR\s*\/\s*Company\]/i.test(editRem));
+      const cleanName = isGenericName ? "" : rawLeadName;
+      setCallCategory(isEditingHr ? "hr" : "candidate");
+      setCompanyName(isEditingHr ? cleanName : "");
       setVacanciesCount("");
       const rawCity = String(lead.currentCity || (lead as any).city || "").trim();
       const validCity = rawCity && !/^(tamil nadu|india|unknown|n\/a|-)$/i.test(rawCity) ? rawCity : "";
@@ -231,7 +234,12 @@ export const CallModal: React.FC<CallModalProps> = ({
 
       if (editingCall) {
         setDisposition((editingCall.disposition as CallDisposition) || ("" as CallDisposition));
-        setNotes(editingCall.notes || editingCall.remarks || "");
+        const strippedNotes = String(editingCall.notes || editingCall.remarks || "")
+          .replace(/\[(HR\s*\/\s*Company|Candidate|INCOMING|MISSED)\]\s*•?\s*/gi, "")
+          .replace(/Location:\s*[^•\n]+•?\s*/gi, "")
+          .replace(/^\s*•\s*|\s*•\s*$/g, "")
+          .trim();
+        setNotes(strippedNotes.includes("Auto-recorded from Office SIM") ? "" : strippedNotes);
         if (editingCall.callerName) setCallerName(editingCall.callerName);
       } else {
         setDisposition("" as CallDisposition);
@@ -335,7 +343,7 @@ export const CallModal: React.FC<CallModalProps> = ({
       leadId: lead.id,
       studentName:
         callCategory === "hr"
-          ? companyName.trim() || "Company / HR"
+          ? companyName.trim() || candidateName.trim() || (!/^(call:|incoming:|job candidate|candidate|unknown)/i.test((lead.studentName || "").trim()) ? lead.studentName : "") || "Company / HR"
           : candidateName.trim() || lead.studentName || "Candidate",
       phone: finalPhone,
       callerName,
@@ -358,7 +366,7 @@ export const CallModal: React.FC<CallModalProps> = ({
       callType: editingCall?.callType || callType,
       notes: [
         !editingCall && callType === "MISSED" ? "[MISSED]" : !editingCall && callType === "INCOMING" ? "[INCOMING]" : "",
-        callCategory === "hr" ? "[HR / Company]" : "",
+        callCategory === "hr" ? "[HR / Company]" : "[Candidate]",
         callCategory === "hr" && vacanciesCount.trim() ? `Vacancies: ${vacanciesCount.trim()}` : "",
         jobLocation.trim() ? `Location: ${jobLocation.trim()}` : "",
         customReason.trim() ? `Reason: ${customReason.trim()}` : "",
@@ -369,7 +377,7 @@ export const CallModal: React.FC<CallModalProps> = ({
       ].filter(Boolean).join(" • "),
       remarks: [
         !editingCall && callType === "MISSED" ? "[MISSED]" : !editingCall && callType === "INCOMING" ? "[INCOMING]" : "",
-        callCategory === "hr" ? "[HR / Company]" : "",
+        callCategory === "hr" ? "[HR / Company]" : "[Candidate]",
         callCategory === "hr" && vacanciesCount.trim() ? `Vacancies: ${vacanciesCount.trim()}` : "",
         jobLocation.trim() ? `Location: ${jobLocation.trim()}` : "",
         customReason.trim() ? `Reason: ${customReason.trim()}` : "",

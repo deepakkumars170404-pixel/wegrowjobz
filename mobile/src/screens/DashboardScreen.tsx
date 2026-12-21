@@ -408,7 +408,8 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({ onAddManualCal
     const timeRangeStr = getCallTimeRange(item);
     const initial = (item.studentName || "S").trim().charAt(0).toUpperCase();
     const phoneDisplay = item.phone || item.studentPhone || "";
-    const courseDisplay = item.courseInterested || item.studentCourse || "";
+    const rawCourse = (item.courseInterested || item.studentCourse || "").trim();
+    const courseDisplay = /^(office sim call|general enquiry|general|job candidate|candidate|unknown)$/i.test(rawCourse) ? "" : rawCourse;
     const mindset = item.mindset || item.disposition || (attended ? "Attended" : "Not Answered");
     const remarks = item.remarks || item.notes || "";
     const dateDisplay = item.callDate || (item.timestamp ? getISTDate(item.timestamp) : "");
@@ -476,8 +477,27 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({ onAddManualCal
           </View>
         )}
 
-        {/* Audit Meta Badges (Direction, Staff, Status, Time Range, Mindset) */}
+        {/* Audit Meta Badges (Profile Type, Direction, Staff, Status, Time Range, Mindset) */}
         <View style={styles.badgesWrap}>
+          {/* Candidate vs HR / Company Badge */}
+          {(() => {
+            const isHr = /\[HR\s*\/\s*Company\]/i.test(remarks) || mindset.toLowerCase() === "requirement open" || mindset.toLowerCase() === "not hiring";
+            return (
+              <View
+                style={[
+                  styles.statusBadge,
+                  isHr
+                    ? { backgroundColor: "#F3E8FF", borderColor: "#D8B4FE", borderWidth: 1 }
+                    : { backgroundColor: "#EFF6FF", borderColor: "#BFDBFE", borderWidth: 1 },
+                ]}
+              >
+                <Text style={[styles.statusText, { color: isHr ? "#6B21A8" : "#1D4ED8" }]}>
+                  {isHr ? "🏢 HR / Company" : "👤 Candidate"}
+                </Text>
+              </View>
+            );
+          })()}
+
           {/* Incoming / Outgoing / Missed Call Badge */}
           {(() => {
             const dir = getCallDirection(item);
