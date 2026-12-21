@@ -322,10 +322,16 @@ export default function CallManagementPage() {
     return getLeadCategory(c);
   };
 
-  const isUnsubmittedForm = (c: any) =>
-    String(c.remarks || "").includes("Auto-recorded from Office SIM") ||
-    String(c.id || "").startsWith("CR-AUTO-") ||
-    String(c.mindset || "") === "No Form Submitted";
+  const isUnsubmittedForm = (c: any) => {
+    const rem = String(c.remarks || "");
+    const hasRealTag = /\[(HR\s*\/\s*Company|Candidate|Vacancy Tick)\]/i.test(rem);
+    if (hasRealTag) return false;
+    return (
+      rem.includes("Auto-recorded from Office SIM") ||
+      String(c.mindset || "") === "No Form Submitted" ||
+      (String(c.id || "").startsWith("CR-AUTO-") && !rem.trim())
+    );
+  };
 
   // Filtered Calls for Audit View
   const filteredOwnerCalls = useMemo(() => {
