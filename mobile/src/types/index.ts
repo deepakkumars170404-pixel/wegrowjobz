@@ -11,10 +11,11 @@ export interface Lead {
   nextFollowUpDate: string;
   nextFollowUpTime: string;
   assignedCaller: string;
-  status: "New" | "Contacted" | "Interested" | "Follow-up" | "Enrolled" | "Closed" | "Placed" | "Screening Scheduled";
+  status: "New" | "Contacted" | "Interested" | "Not Interested" | "Follow-up" | "Enrolled" | "Closed" | "Placed" | "Screening Scheduled";
   priority: "Hot" | "Warm" | "Cold";
-  stage: "New Enquiry" | "Call Scheduled" | "Demo Booked" | "Decision Pending" | "Admission Done" | "Interview Scheduled" | "Placed" | "Lost";
+  stage: "New Enquiry" | "Contacted" | "Call Scheduled" | "Demo Booked" | "Decision Pending" | "Admission Done" | "Interview Scheduled" | "Placed" | "Closed" | "Lost";
   notes?: string[];
+  callHistory?: CallRecord[];
   callCount?: number;
   qualification?: string;
   passedOutYear?: string;
@@ -49,6 +50,7 @@ export type StaffMember = string;
 
 export type CallDisposition =
   | "Interested"
+  | "Follow-up"
   | "Interview Scheduled"
   | "Shortlisted"
   | "Visit to Institute"

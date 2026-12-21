@@ -272,9 +272,9 @@ export default function LeadDetailPage() {
   };
 
   return (
-    <div className="space-y-6 pb-12">
+    <div className="space-y-6 pb-12 max-w-full overflow-x-hidden">
       {/* Top Navigation & Breadcrumb */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <Link
           href="/leads"
           className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-[#142B52] transition-colors"
@@ -290,10 +290,10 @@ export default function LeadDetailPage() {
         </div>
       </div>
 
-      {/* Student Profile Header Card */}
-      <div className="bg-white rounded-2xl p-6 border border-slate-200/90 shadow-soft">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-          <div className="flex items-start gap-4">
+      {/* Profile Header Card */}
+      <div className="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200/90 shadow-soft">
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+          <div className="flex items-start gap-4 min-w-0">
             <div className="w-14 h-14 rounded-2xl bg-[#142B52] text-white flex items-center justify-center font-bold text-xl flex-shrink-0 shadow-md shadow-[#142B52]/20">
               {lead.studentName.charAt(0)}
             </div>
@@ -331,12 +331,12 @@ export default function LeadDetailPage() {
           </div>
 
           {/* Quick Contact & Log Buttons */}
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <button
               onClick={() => setIsLogCallModalOpen(true)}
-              className="flex items-center gap-1.5 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-blue-500/20"
+              className="flex items-center gap-1.5 px-3.5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-blue-500/20 whitespace-nowrap"
             >
-              <FileText className="w-4 h-4 text-orange-300" />
+              <FileText className="w-4 h-4 text-orange-300 shrink-0" />
               <span>Log Call / Add Remarks</span>
             </button>
 
@@ -344,17 +344,17 @@ export default function LeadDetailPage() {
               href={`https://wa.me/91${(lead.phone || "").replace(/\D/g, "").slice(-10)}?text=${encodeURIComponent(`Hello ${lead.studentName}, Greetings from WeGrow Jobz!`)}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex items-center gap-1.5 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-emerald-600/20"
+              className="flex items-center gap-1.5 px-3.5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-emerald-600/20 whitespace-nowrap"
             >
-              <MessageSquare className="w-4 h-4 text-emerald-200" />
+              <MessageSquare className="w-4 h-4 text-emerald-200 shrink-0" />
               <span>WhatsApp Chat</span>
             </a>
 
             <button
               onClick={() => setIsScheduleModalOpen(true)}
-              className="flex items-center gap-1.5 px-3.5 py-2.5 border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-semibold transition-colors"
+              className="flex items-center gap-1.5 px-3.5 py-2.5 border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap"
             >
-              <Calendar className="w-4 h-4 text-slate-500" />
+              <Calendar className="w-4 h-4 text-slate-500 shrink-0" />
               <span>Schedule Follow-up</span>
             </button>
           </div>
@@ -362,9 +362,9 @@ export default function LeadDetailPage() {
       </div>
 
       {/* Main Grid: Tabs & Action Panel */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-5">
         {/* Left Side: Tabs Content (2 cols) */}
-        <div className="lg:col-span-2 space-y-4">
+        <div className="xl:col-span-2 min-w-0 space-y-4">
           {/* Tabs Navigation Header */}
           <div className="bg-white rounded-2xl p-1.5 border border-slate-200/90 shadow-soft flex flex-wrap gap-1">
             {[
@@ -377,7 +377,7 @@ export default function LeadDetailPage() {
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id as any)}
-                className={`flex-1 min-w-[120px] py-2 px-3 rounded-xl text-xs font-bold transition-all ${
+                className={`flex-1 min-w-[100px] py-2 px-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
                   activeTab === tab.id
                     ? "bg-[#142B52] text-white shadow-xs"
                     : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
@@ -952,67 +952,69 @@ export default function LeadDetailPage() {
         </div>
 
         {/* Right Side: Quick Action Panel - Role Adapted */}
-        <div className="space-y-4">
+        <div className="space-y-4 min-w-0">
           {isOwnerMD ? (
             /* ================= OWNER / MD: EXECUTIVE AUDIT & DOSSIER SUMMARY ================= */
-            <div className="bg-white rounded-2xl p-5 border border-slate-200/90 shadow-soft space-y-4">
-              <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                <h3 className="text-sm font-bold text-slate-900">
+            <div className="bg-white rounded-2xl p-5 border border-slate-200/90 shadow-soft space-y-4 overflow-hidden">
+              <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100 min-w-0">
+                <h3 className="text-sm font-bold text-slate-900 truncate">
                   Executive Dossier & Audit
                 </h3>
-                <span className="text-[10px] font-bold bg-[#142B52] text-[#D5A52B] px-2 py-0.5 rounded">
+                <span className="text-[10px] font-bold bg-[#142B52] text-[#D5A52B] px-2 py-0.5 rounded shrink-0">
                   Read Only
                 </span>
               </div>
 
-              {/* Admission Value & Forecast */}
-              <div className="bg-slate-50 p-3 rounded-xl border border-slate-200/80 space-y-2 text-xs">
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-500 font-medium">Course Program:</span>
-                  <span className="font-bold text-slate-800">{lead.courseInterested}</span>
+              {/* Role / Stage Summary */}
+              <div className="bg-slate-50 p-3 rounded-xl border border-slate-200/80 space-y-2 text-xs min-w-0">
+                <div className="flex items-start justify-between gap-2 min-w-0">
+                  <span className="text-slate-500 font-medium shrink-0">Role / Hiring For:</span>
+                  <span className="font-bold text-slate-800 text-right break-words min-w-0">
+                    {lead.courseInterested || "—"}
+                  </span>
                 </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-500 font-medium">Current Stage:</span>
-                  <span className="font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 text-[11px]">
+                <div className="flex items-center justify-between gap-2 min-w-0">
+                  <span className="text-slate-500 font-medium shrink-0">Current Stage:</span>
+                  <span className="font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 text-[11px] truncate max-w-[60%]">
                     {lead.status}
                   </span>
                 </div>
               </div>
 
               {/* Telecalling Activity Audit */}
-              <div className="space-y-2 text-xs">
+              <div className="space-y-2 text-xs min-w-0">
                 <span className="font-bold text-slate-700 block">Touchpoint Audit</span>
                 <div className="grid grid-cols-2 gap-2 text-center">
-                  <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-100">
+                  <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-100 min-w-0">
                     <span className="text-base font-bold text-slate-900 block font-mono">
                       {mergedCallHistory.length}
                     </span>
-                    <span className="text-[10px] text-slate-400">Calls Logged</span>
+                    <span className="text-[10px] text-slate-500 block truncate">Calls Logged</span>
                   </div>
-                  <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-100">
+                  <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-100 min-w-0">
                     <span className="text-base font-bold text-slate-900 block font-mono">
                       {chatMessages.length}
                     </span>
-                    <span className="text-[10px] text-slate-400">WhatsApp Messages</span>
+                    <span className="text-[10px] text-slate-500 block truncate">WhatsApp</span>
                   </div>
                 </div>
               </div>
 
-              {/* MD Notice */}
-              <div className="bg-blue-50/70 p-3 rounded-xl border border-blue-100 text-[11px] text-blue-900 leading-relaxed">
-                <p className="font-semibold mb-0.5">Campus Floor Protocol:</p>
+              {/* Floor Protocol Notice */}
+              <div className="bg-blue-50/70 p-3 rounded-xl border border-blue-100 text-[11px] text-blue-900 leading-relaxed break-words">
+                <p className="font-semibold mb-0.5">Jobz Floor Protocol:</p>
                 Direct telecalling, stage updates, and follow-up executions are assigned to telecaller <strong className="font-bold text-[#142B52]">{lead.assignedCaller}</strong>.
               </div>
 
               {/* Export Button for MD */}
               <button
                 onClick={() => {
-                  addToast(`Exported complete student dossier for ${lead.studentName}.`, "success");
+                  addToast(`Exported profile summary for ${lead.studentName}.`, "success");
                 }}
                 className="w-full py-2.5 px-3 bg-[#142B52] hover:bg-[#1E3B6E] text-white rounded-xl text-xs font-bold transition-all shadow-sm flex items-center justify-center gap-2"
               >
-                <FileText className="w-4 h-4 text-[#D5A52B]" />
-                <span>Export Student Dossier (PDF)</span>
+                <FileText className="w-4 h-4 text-[#D5A52B] shrink-0" />
+                <span className="truncate">Export Profile Summary (PDF)</span>
               </button>
             </div>
           ) : (
@@ -1107,7 +1109,7 @@ export default function LeadDetailPage() {
               />
               <div>
                 <p className="text-xs font-bold text-white">{lead.assignedCaller}</p>
-                <p className="text-[11px] text-slate-300">WeGrow Skill Campus Team</p>
+                <p className="text-[11px] text-slate-300">WeGrow Jobz Team</p>
               </div>
             </div>
           </div>

@@ -59,7 +59,7 @@ export default function CallManagementPage() {
   const [ownerStatusFilter, setOwnerStatusFilter] = useState<"All" | "Attended" | "Not Attended" | "No Form">("All");
   const [ownerDirectionFilter, setOwnerDirectionFilter] = useState<"All" | "Incoming" | "Outgoing" | "Missed">("All");
   const [ownerCategoryFilter, setOwnerCategoryFilter] = useState<"All" | LeadCategory>("All");
-  const [ownerProfileFilter, setOwnerProfileFilter] = useState<"All" | ProfileType>("All");
+  const [ownerProfileFilter, setOwnerProfileFilter] = useState<"All" | ProfileType | "unknown">("All");
   const [ownerDateFilter, setOwnerDateFilter] = useState<string>(() => getLocalIsoDate(0));
   const [ownerSearch, setOwnerSearch] = useState<string>("");
   const [directDbCalls, setDirectDbCalls] = useState<any[]>([]);
@@ -333,6 +333,16 @@ export default function CallManagementPage() {
     );
   };
 
+  const getCallProfileKind = (c: any): ProfileType | "unknown" => {
+    const rem = String(c.remarks || "");
+    if (/\[HR\s*\/\s*Company\]/i.test(rem)) return "recruiter";
+    if (/\[Candidate\]/i.test(rem)) return "jobseeker";
+    const pType = getProfileType(c);
+    if (pType === "recruiter") return "recruiter";
+    if (isUnsubmittedForm(c)) return "unknown";
+    return pType;
+  };
+
   // Filtered Calls for Audit View
   const filteredOwnerCalls = useMemo(() => {
     return allCalls.filter((c) => {
@@ -340,7 +350,7 @@ export default function CallManagementPage() {
         if (getCallCategory(c) !== ownerCategoryFilter) return false;
       }
       if (ownerProfileFilter !== "All") {
-        if (getProfileType(c) !== ownerProfileFilter) return false;
+        if (getCallProfileKind(c) !== ownerProfileFilter) return false;
       }
       if (ownerDateFilter !== "All") {
         const callDay = String((c as any).date || c.callDate || "").slice(0, 10);
@@ -768,13 +778,18 @@ export default function CallManagementPage() {
                 { key: "All", label: `All (${allCalls.length})`, activeCls: "bg-slate-800 text-white border-slate-900" },
                 {
                   key: "jobseeker",
-                  label: `👤 Jobseekers (${allCalls.filter((c) => getProfileType(c) === "jobseeker").length})`,
+                  label: `👤 Jobseekers (${allCalls.filter((c) => getCallProfileKind(c) === "jobseeker").length})`,
                   activeCls: "bg-blue-600 text-white border-blue-700",
                 },
                 {
                   key: "recruiter",
-                  label: `🏢 Recruiters / HR (${allCalls.filter((c) => getProfileType(c) === "recruiter").length})`,
+                  label: `🏢 Recruiters / HR (${allCalls.filter((c) => getCallProfileKind(c) === "recruiter").length})`,
                   activeCls: "bg-purple-600 text-white border-purple-700",
+                },
+                {
+                  key: "unknown",
+                  label: `❔ Unfilled (${allCalls.filter((c) => getCallProfileKind(c) === "unknown").length})`,
+                  activeCls: "bg-slate-600 text-white border-slate-700",
                 },
               ] as const
             ).map((p) => (
@@ -909,18 +924,24 @@ export default function CallManagementPage() {
 
                     {/* Right: Badges */}
                     <div className="flex flex-wrap items-center gap-2">
-                      {/* Jobseeker vs Recruiter Badge */}
+                      {/* Jobseeker vs Recruiter vs Unfilled Badge */}
                       {(() => {
-                        const pType = getProfileType(call);
+                        const pKind = getCallProfileKind(call);
                         return (
                           <span
                             className={`px-2.5 py-1 rounded-full text-xs font-bold border shadow-xs ${
-                              pType === "recruiter"
+                              pKind === "recruiter"
                                 ? "bg-purple-50 text-purple-800 border-purple-200"
+                                : pKind === "unknown"
+                                ? "bg-slate-100 text-slate-600 border-slate-300"
                                 : "bg-blue-50 text-blue-800 border-blue-200"
                             }`}
                           >
-                            {pType === "recruiter" ? "🏢 Recruiter / HR" : "👤 Jobseeker"}
+                            {pKind === "recruiter"
+                              ? "🏢 Recruiter / HR"
+                              : pKind === "unknown"
+                              ? "❔ Unfilled / Unknown"
+                              : "👤 Jobseeker"}
                           </span>
                         );
                       })()}

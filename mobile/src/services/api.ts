@@ -774,6 +774,15 @@ export const ApiService = {
         } catch {}
       }
 
+      const normalizedCallType: CallRecord["callType"] =
+        data.callType === "INCOMING" || data.callType === "OUTGOING" || data.callType === "MISSED"
+          ? data.callType
+          : data.isMissed
+          ? "MISSED"
+          : data.isIncoming
+          ? "INCOMING"
+          : "OUTGOING";
+
       // 3. Also log into local call records (and queue in pendingCalls if offline so auto-sync uploads it later!)
       const callRecord: CallRecord = {
         id: `CR-AUTO-${startMs}`,
@@ -782,7 +791,7 @@ export const ApiService = {
         phone: cleanDigits,
         callerName: data.callerName || "Muthumeena",
         callDate: localDateStr,
-        callType: data.callType,
+        callType: normalizedCallType,
         outcome: data.isMissed ? "Not Attended Call" : dur > 0 ? "Attended Call" : "Not Attended Call",
         disposition,
         durationSeconds: dur,
