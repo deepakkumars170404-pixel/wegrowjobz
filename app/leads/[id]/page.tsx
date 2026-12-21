@@ -388,104 +388,271 @@ export default function LeadDetailPage() {
             ))}
           </div>
 
-          {/* TAB 1: OVERVIEW */}
+          {/* TAB 1: OVERVIEW — Exact Submitted Mobile Form View */}
           {activeTab === "overview" && (() => {
             const latestCall = mergedCallHistory[0];
             const latestFormCall =
-              mergedCallHistory.find((c) => c.remarks && !String(c.remarks).includes("Auto-recorded from Office SIM")) ||
-              latestCall;
-            const displayQual =
-              lead.qualification ||
-              lead.education ||
-              latestFormCall?.qualification ||
-              "—";
-            const displayRole =
-              latestFormCall?.courseInterested ||
-              lead.courseInterested ||
-              "—";
-            const displayCollege =
-              lead.collegeName ||
-              latestFormCall?.collegeName ||
-              "";
+              mergedCallHistory.find((c) => {
+                const r = String(c.remarks || "");
+                return /\[(HR\s*\/\s*Company|Candidate|Vacancy Tick)\]/i.test(r) || (r && !r.includes("Auto-recorded from Office SIM"));
+              }) || latestCall;
+
+            const rawRem = String(latestFormCall?.remarks || "");
+            const isAutoOnly = rawRem.includes("Auto-recorded from Office SIM");
+            const isHrProfile =
+              /\[HR\s*\/\s*Company\]/i.test(rawRem) ||
+              /requirement open|not hiring|vacancy tick/i.test(`${latestFormCall?.mindset || ""} ${lead.status || ""} ${rawRem}`);
+
+            const locMatch = rawRem.match(/Location:\s*([^•\n\]]+)/i);
+            const rawCity = (locMatch?.[1] || lead.city || "").trim();
+            const displayCity = rawCity && !/^(tamil nadu|india|unknown|-)$/i.test(rawCity) ? rawCity : "—";
+
+            const vacMatch = rawRem.match(/Vacancies:\s*([^•\n\]]+)/i);
+            const displayVacancies = (vacMatch?.[1] || "").trim();
+
+            const expMatch = rawRem.match(/Exp:\s*([^•\n\]]+)/i);
+            const rawExp = ((expMatch?.[1] || (lead as any).experienceYears || "") as string).trim();
+            const displayExp = rawExp && !/^\d{8,}$/.test(rawExp) ? rawExp : "";
+
+            const salMatch = rawRem.match(/Salary:\s*([^•\n\]]+)/i);
+            const displaySal = ((salMatch?.[1] || (lead as any).expectedSalary || "") as string).trim();
+
+            const qualMatch = rawRem.match(/Qual:\s*([^•\n\]]+)/i);
+            const displayQual = (lead.qualification || lead.education || latestFormCall?.qualification || qualMatch?.[1] || "").trim() || "—";
+
+            const rawRole = String(latestFormCall?.courseInterested || lead.courseInterested || (lead as any).preferredDomain || "").trim();
+            const roleList: string[] =
+              rawRole && !/^(office sim call|general enquiry|general|job candidate|candidate|unknown)$/i.test(rawRole)
+                ? rawRole.split(",").map((r: string) => r.trim()).filter(Boolean)
+                : [];
+
+            const displayCollege = (lead.collegeName || latestFormCall?.collegeName || "").trim();
             const displayFollowUp =
               lead.nextFollowUpDate && lead.nextFollowUpDate !== "-"
                 ? `${lead.nextFollowUpDate}${lead.nextFollowUpTime && lead.nextFollowUpTime !== "-" ? ` at ${lead.nextFollowUpTime}` : ""}`
                 : "Not Scheduled";
-            const displayOutcome =
+            const displayOutcome = (
               latestFormCall?.mindset ||
-              latestFormCall?.outcome ||
               lead.lastCallOutcome ||
               lead.status ||
-              "No Call Yet";
+              latestFormCall?.outcome ||
+              "No Call Yet"
+            ).trim();
+
+            const checkStr = `${displayOutcome} ${rawRem}`.toLowerCase();
+            const isPos = /requirement open|interested|vacancy tick|position available/.test(checkStr) && !/not interested|no position|not hiring/.test(checkStr);
+            const isNeg = /not interested|no position|not hiring|lost|wrong number/.test(checkStr);
+
+            // Clean free-text notes & extract any custom Label: Value fields from remarks
+            const knownKeys = /^(location|vacancies|exp|salary|qual|college|reason|inquiry handled by)/i;
+            const customPairs: { label: string; value: string }[] = [];
+            const noteParts: string[] = [];
+            if (rawRem && !isAutoOnly) {
+              rawRem
+                .replace(/\[[^\]]+\]/g, "")
+                .split("•")
+                .map((p) => p.trim())
+                .filter(Boolean)
+                .forEach((part) => {
+                  const kv = part.match(/^([A-Za-z][A-Za-z0-9\s\/()&-]{1,30}):\s*(.+)$/);
+                  if (kv && !knownKeys.test(kv[1].trim())) {
+                    customPairs.push({ label: kv[1].trim(), value: kv[2].trim() });
+                  } else if (kv && /^reason$/i.test(kv[1].trim())) {
+                    noteParts.push(kv[2].trim());
+                  } else if (!kv) {
+                    noteParts.push(part);
+                  }
+                });
+            }
+            const cleanNotes = noteParts.join(" • ");
 
             return (
-            <div className="bg-white rounded-2xl p-6 border border-slate-200/90 shadow-soft space-y-6">
-              <div>
-                <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider mb-3">
-                  Candidate / Company Form Information
-                </h3>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-                  <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-100">
-                    <span className="text-slate-400 block mb-0.5">Qualification / Background</span>
-                    <span className="font-semibold text-slate-800">{displayQual}</span>
-                  </div>
-                  <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-100">
-                    <span className="text-slate-400 block mb-0.5">Enquiry Date</span>
-                    <span className="font-semibold text-slate-800">{lead.enquiryDate || "—"}</span>
-                  </div>
-                  <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-100">
-                    <span className="text-slate-400 block mb-0.5">Next Scheduled Follow-up</span>
-                    <span className="font-semibold text-[#142B52]">{displayFollowUp}</span>
-                  </div>
-                  <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-100">
-                    <span className="text-slate-400 block mb-0.5">Assigned Telecaller</span>
-                    <span className="font-semibold text-slate-800">{lead.assignedCaller || "—"}</span>
-                  </div>
-                </div>
-              </div>
-
-              <div>
-                <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider mb-2">
-                  Role / Requirement Details
-                </h3>
-                <div className="bg-[#142B52]/5 rounded-xl p-4 border border-[#142B52]/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-                  <div>
-                    <p className="font-bold text-[#142B52] text-sm">{displayRole}</p>
-                    {displayCollege && (
-                      <p className="text-slate-600 mt-0.5 font-medium">
-                        College / Company: {displayCollege}
+              <div className="space-y-5">
+                {/* Exact Submitted Mobile Form Card */}
+                <div className="bg-white rounded-2xl border border-slate-200/90 shadow-soft overflow-hidden">
+                  {/* Form Header */}
+                  <div className="bg-[#0F172A] text-white px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h3 className="text-sm font-extrabold tracking-tight">
+                          📋 Submitted Mobile Call Form
+                        </h3>
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
+                            isHrProfile
+                              ? "bg-purple-500/20 text-purple-200 border-purple-400/40"
+                              : "bg-blue-500/20 text-blue-200 border-blue-400/40"
+                          }`}
+                        >
+                          {isHrProfile ? "🏢 Company / HR Form" : "👤 Candidate Form"}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-300 mt-1">
+                        Caller: <strong className="text-white">{latestFormCall?.callerName || lead.assignedCaller || "Staff"}</strong>
+                        {" • "}
+                        {latestFormCall?.callDate || lead.lastCallDate || lead.enquiryDate || "—"}
+                        {latestFormCall?.duration ? ` • Duration: ${latestFormCall.duration}` : ""}
                       </p>
-                    )}
+                    </div>
+                    <span
+                      className={`px-3 py-1 rounded-full text-xs font-extrabold self-start sm:self-auto ${
+                        isPos
+                          ? "bg-emerald-500 text-white"
+                          : isNeg
+                          ? "bg-rose-500 text-white"
+                          : "bg-white/15 text-white border border-white/20"
+                      }`}
+                    >
+                      {isPos ? "✅ " : isNeg ? "❌ " : ""}
+                      {displayOutcome}
+                    </span>
                   </div>
-                </div>
-              </div>
 
-              {/* Latest Call Form Summary */}
-              <div>
-                <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider mb-2">
-                  Latest Call &amp; Form Details
-                </h3>
-                <div className="bg-slate-50 p-4 rounded-xl border border-slate-100 text-xs space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-slate-800">
-                      Status / Mindset: {displayOutcome}
-                    </span>
-                    <span className="text-slate-500">
-                      {latestFormCall?.callDate || lead.lastCallDate || "—"}
-                      {latestFormCall?.duration ? ` • ${latestFormCall.duration}` : ""}
-                    </span>
+                  {/* Form Fields Body */}
+                  <div className="p-5 sm:p-6 space-y-5 text-xs">
+                    {/* Row 1: Identity */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                      <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200/80">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-0.5">
+                          {isHrProfile ? "Company Name" : "Candidate Name"}
+                        </span>
+                        <span className="font-bold text-slate-900 text-sm">{lead.studentName || "—"}</span>
+                      </div>
+                      <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200/80">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-0.5">
+                          Phone Number
+                        </span>
+                        <span className="font-mono font-bold text-slate-900 text-sm">{lead.phone || "—"}</span>
+                      </div>
+                      <div className="bg-blue-50/60 p-3.5 rounded-xl border border-blue-200/70">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-blue-600 block mb-0.5">
+                          📍 Location / City
+                        </span>
+                        <span className="font-bold text-slate-900 text-sm">{displayCity}</span>
+                      </div>
+                    </div>
+
+                    {/* Row 2: Job Roles / Hiring For Chips */}
+                    <div className="bg-slate-50 p-4 rounded-xl border border-slate-200/80 space-y-2">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
+                        💼 {isHrProfile ? "Hiring For / Open Vacancy Roles" : "Interested Job Roles / Domains"}
+                      </span>
+                      {roleList.length > 0 ? (
+                        <div className="flex flex-wrap gap-2">
+                          {roleList.map((r) => (
+                            <span
+                              key={r}
+                              className={`px-3 py-1 rounded-xl text-xs font-bold border ${
+                                isHrProfile
+                                  ? "bg-purple-50 text-purple-800 border-purple-200"
+                                  : "bg-blue-50 text-blue-800 border-blue-200"
+                              }`}
+                            >
+                              {r}
+                            </span>
+                          ))}
+                        </div>
+                      ) : (
+                        <span className="text-slate-400 italic">No specific job role entered</span>
+                      )}
+                    </div>
+
+                    {/* Row 3: Qualification, Vacancies, Exp, Salary, College, Follow-up */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                      <div className="bg-amber-50/50 p-3.5 rounded-xl border border-amber-200/70">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700 block mb-0.5">
+                          🎓 {isHrProfile ? "Expected Qualification" : "Educational Qualification"}
+                        </span>
+                        <span className="font-bold text-slate-900">{displayQual}</span>
+                      </div>
+
+                      {displayVacancies && (
+                        <div className="bg-purple-50/60 p-3.5 rounded-xl border border-purple-200/70">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-purple-700 block mb-0.5">
+                            👥 No. of Vacancies
+                          </span>
+                          <span className="font-bold text-slate-900">{displayVacancies}</span>
+                        </div>
+                      )}
+
+                      {displayExp && (
+                        <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200/80">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-0.5">
+                            ⏳ {isHrProfile ? "Experience Needed" : "Work Experience"}
+                          </span>
+                          <span className="font-bold text-slate-900">{displayExp}</span>
+                        </div>
+                      )}
+
+                      {displaySal && (
+                        <div className="bg-emerald-50/60 p-3.5 rounded-xl border border-emerald-200/70">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 block mb-0.5">
+                            💰 {isHrProfile ? "Salary Range" : "Expected Salary"}
+                          </span>
+                          <span className="font-bold text-slate-900">{displaySal}</span>
+                        </div>
+                      )}
+
+                      {displayCollege && (
+                        <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200/80">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-0.5">
+                            🏛️ College Name
+                          </span>
+                          <span className="font-bold text-slate-900">{displayCollege}</span>
+                        </div>
+                      )}
+
+                      <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200/80">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-0.5">
+                          📅 Next Follow-up
+                        </span>
+                        <span className="font-bold text-[#142B52]">{displayFollowUp}</span>
+                      </div>
+                    </div>
+
+                    {/* Row 4: Admin-Configured Custom Fields (if any) */}
+                    {customPairs.length > 0 && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                        {customPairs.map((cp, i) => (
+                          <div key={i} className="bg-indigo-50/50 p-3.5 rounded-xl border border-indigo-200/70">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-700 block mb-0.5">
+                              {cp.label}
+                            </span>
+                            <span className="font-bold text-slate-900">{cp.value}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Row 5: Discussion Remarks / Feedback */}
+                    <div className="bg-slate-50 p-4 rounded-xl border border-slate-200/80 space-y-1.5">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
+                        💬 Discussion Remarks / Notes
+                      </span>
+                      {cleanNotes ? (
+                        <p className="text-slate-800 text-xs font-medium leading-relaxed bg-white p-3 rounded-lg border border-slate-200/70">
+                          {cleanNotes}
+                        </p>
+                      ) : isAutoOnly ? (
+                        <p className="text-amber-700 text-xs font-semibold italic">
+                          Auto-recorded call (no remarks submitted yet)
+                        </p>
+                      ) : (
+                        <p className="text-slate-400 italic">No remarks entered</p>
+                      )}
+                    </div>
+
+                    <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-[11px] text-slate-500">
+                      <span>
+                        Enquiry Date: <strong className="text-slate-700">{lead.enquiryDate || "—"}</strong>
+                      </span>
+                      <span>
+                        Total Calls Logged: <strong className="text-slate-900">{mergedCallHistory.length} calls</strong>
+                      </span>
+                    </div>
                   </div>
-                  {latestFormCall?.remarks && (
-                    <p className="text-slate-700 bg-white p-3 rounded-lg border border-slate-200/80 leading-relaxed">
-                      {latestFormCall.remarks}
-                    </p>
-                  )}
-                  <p className="text-slate-500">
-                    Total call touchpoints logged: <strong className="text-slate-900">{mergedCallHistory.length} calls</strong>.
-                  </p>
                 </div>
               </div>
-            </div>
             );
           })()}
 
