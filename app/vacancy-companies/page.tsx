@@ -11,16 +11,22 @@ import {
   ExternalLink,
   Search,
   RefreshCw,
+  FileSpreadsheet,
+  Copy,
+  Check,
 } from "lucide-react";
 import { useCRM } from "@/context/CRMContext";
 import { cleanPhone10, getProfileType } from "@/lib/leadCategory";
 import { supabase } from "@/lib/supabase";
+import { downloadVacancyCompaniesExcel } from "@/lib/excelExport";
 
 export default function VacancyCompaniesPage() {
   const { leads } = useCRM();
   const [search, setSearch] = useState("");
   const [dbCalls, setDbCalls] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [selectedPhones, setSelectedPhones] = useState<Set<string>>(new Set());
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   const fetchCalls = async () => {
     if (!supabase) {
@@ -138,6 +144,151 @@ export default function VacancyCompaniesPage() {
     );
   }, [leads, dbCalls, search]);
 
+  const targetCompanies = useMemo(() => {
+    if (selectedPhones.size === 0) return vacancyCompanies;
+    return vacancyCompanies.filter((c) => selectedPhones.has(c.phone));
+  }, [vacancyCompanies, selectedPhones]);
+
+  const allVisibleSelected =
+    vacancyCompanies.length > 0 &&
+    vacancyCompanies.every((c) => selectedPhones.has(c.phone));
+
+  const toggleSelectAll = () => {
+    if (allVisibleSelected) {
+      setSelectedPhones(new Set());
+    } else {
+      setSelectedPhones(new Set(vacancyCompanies.map((c) => c.phone)));
+    }
+  };
+
+  const toggleSelectOne = (phone: string) => {
+    setSelectedPhones((prev) => {
+      const next = new Set(prev);
+      if (next.has(phone)) next.delete(phone);
+      else next.add(phone);
+      return next;
+    });
+  };
+
+  const cleanCell = (val: any) =>
+    String(val || "")
+      .replace(/\[Vacancy Tick\]\s*/gi, "")
+      .replace(/[\t\r\n]+/g, " ")
+      .trim();
+
+  const parseVacancyDetails = (c: any) => {
+    const rawRemarks = String(c.remarks || "").replace(/\[Vacancy Tick\]\s*/gi, "");
+    const locMatch = rawRemarks.match(/Location:\s*([^•\[\n]+)/i);
+    const expMatch = rawRemarks.match(/Exp:\s*([^•\]\n]+)/i);
+    const salMatch = rawRemarks.match(/Salary:\s*([^•\]\n]+)/i);
+    const qualMatch = rawRemarks.match(/Qual:\s*([^•\]\n]+)/i);
+
+    const parsedLocation = locMatch?.[1]?.trim() || "";
+    const city =
+      parsedLocation && (!c.city || /^tamil\s*nadu$/i.test(String(c.city).trim()))
+        ? parsedLocation
+        : c.city || parsedLocation || "";
+
+    const notes = rawRemarks
+      .replace(/\[(?:MISSED|HR\s*\/\s*Company|Vacancy Tick)\]\s*•?\s*/gi, "")
+      .replace(/Location:\s*[^•\[\n]+\s*•?\s*/gi, "")
+      .replace(/\[[^\]]*\]/g, "")
+      .replace(/•\s*Vacancy Open/gi, "")
+      .replace(/^\s*[•\-|]+\s*|\s*[•\-|]+\s*$/g, "")
+      .replace(/\s{2,}/g, " ")
+      .trim();
+
+    return {
+      ...c,
+      city,
+      qualification: c.qualification || qualMatch?.[1]?.trim() || "",
+      experience: expMatch?.[1]?.trim() || "",
+      salary: salMatch?.[1]?.trim() || "",
+      remarks: notes,
+    };
+  };
+
+  const formattedTargetCompanies = useMemo(
+    () => targetCompanies.map(parseVacancyDetails),
+    [targetCompanies]
+  );
+
+  const copyText = async (text: string, key: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      document.body.removeChild(ta);
+    }
+    setCopiedKey(key);
+    setTimeout(() => setCopiedKey((prev) => (prev === key ? null : prev)), 2000);
+  };
+
+  const handleCopyForExcel = () => {
+    if (formattedTargetCompanies.length === 0) return;
+    const headers = [
+      "S.No",
+      "Company Name",
+      "Phone Number",
+      "Status",
+      "Roles / Requirement",
+      "Qualification",
+      "Experience",
+      "Salary",
+      "Location",
+      "Notes / Remarks",
+      "Staff",
+      "Date",
+      "Follow-up Status",
+    ];
+    const rows = formattedTargetCompanies.map((c, idx) =>
+      [
+        idx + 1,
+        cleanCell(c.name),
+        cleanCell(c.phone),
+        "Vacancy Open",
+        cleanCell(c.role),
+        cleanCell(c.qualification) || "-",
+        cleanCell(c.experience) || "-",
+        cleanCell(c.salary) || "-",
+        cleanCell(c.city) || "-",
+        cleanCell(c.remarks) || "-",
+        cleanCell(c.caller) || "Staff",
+        cleanCell(c.date) || "-",
+        "",
+      ].join("\t")
+    );
+    copyText([headers.join("\t"), ...rows].join("\n"), "excel-tsv");
+  };
+
+  const handleCopyRow = (raw: any) => {
+    const c = parseVacancyDetails(raw);
+    const line = [
+      cleanCell(c.name),
+      cleanCell(c.phone),
+      cleanCell(c.role),
+      cleanCell(c.qualification) || "-",
+      cleanCell(c.experience) || "-",
+      cleanCell(c.salary) || "-",
+      cleanCell(c.city) || "-",
+      cleanCell(c.remarks) || "-",
+      cleanCell(c.caller) || "Staff",
+      cleanCell(c.date) || "-",
+    ].join("\t");
+    copyText(line, `row-${c.phone}`);
+  };
+
+  const handleExportExcel = () => {
+    if (formattedTargetCompanies.length === 0) return;
+    downloadVacancyCompaniesExcel({ companies: formattedTargetCompanies });
+  };
+
   return (
     <div className="p-4 sm:p-6 max-w-7xl mx-auto space-y-5">
       {/* Header */}
@@ -154,10 +305,34 @@ export default function VacancyCompaniesPage() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           <span className="px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold">
             {vacancyCompanies.length} Active Vacancies
           </span>
+          <button
+            type="button"
+            onClick={handleCopyForExcel}
+            disabled={targetCompanies.length === 0}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50 text-blue-700 border border-blue-200 text-xs font-bold hover:bg-blue-100 disabled:opacity-50"
+            title="Copy tab-separated rows ready to paste into Excel or Google Sheets"
+          >
+            {copiedKey === "excel-tsv" ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+            {copiedKey === "excel-tsv"
+              ? "Copied for Excel!"
+              : selectedPhones.size > 0
+              ? `Copy Selected (${selectedPhones.size})`
+              : "Copy for Excel"}
+          </button>
+          <button
+            type="button"
+            onClick={handleExportExcel}
+            disabled={targetCompanies.length === 0}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 disabled:opacity-50 shadow-sm"
+            title="Download styled Excel (.xls) sheet"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5" />
+            {selectedPhones.size > 0 ? `Export Excel (${selectedPhones.size})` : "Export Excel"}
+          </button>
           <button
             type="button"
             onClick={fetchCalls}
@@ -169,9 +344,9 @@ export default function VacancyCompaniesPage() {
         </div>
       </div>
 
-      {/* Search */}
-      <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
-        <div className="relative max-w-md">
+      {/* Search & Select All */}
+      <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="relative flex-1 max-w-md">
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
@@ -181,6 +356,20 @@ export default function VacancyCompaniesPage() {
             className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium focus:outline-none"
           />
         </div>
+        {vacancyCompanies.length > 0 && (
+          <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-600 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={allVisibleSelected}
+              onChange={toggleSelectAll}
+              className="w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+            />
+            Select All ({vacancyCompanies.length})
+            {selectedPhones.size > 0 && (
+              <span className="text-emerald-700 font-bold">• {selectedPhones.size} selected</span>
+            )}
+          </label>
+        )}
       </div>
 
       {/* Companies List */}
@@ -191,8 +380,18 @@ export default function VacancyCompaniesPage() {
           </div>
         ) : (
           <div className="divide-y divide-slate-100">
-            {vacancyCompanies.map((c) => (
-              <div key={`${c.id}-${c.phone}`} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/70">
+            {vacancyCompanies.map((c) => {
+              const isSelected = selectedPhones.has(c.phone);
+              return (
+              <div key={`${c.id}-${c.phone}`} className={`p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${isSelected ? "bg-emerald-50/40" : "hover:bg-slate-50/70"}`}>
+                <div className="flex items-start gap-3">
+                  <input
+                    type="checkbox"
+                    checked={isSelected}
+                    onChange={() => toggleSelectOne(c.phone)}
+                    className="mt-1 w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 shrink-0"
+                    aria-label={`Select ${c.name}`}
+                  />
                 <div className="space-y-1">
                   <div className="flex items-center gap-2 flex-wrap">
                     <Building2 className="w-4 h-4 text-purple-600 shrink-0" />
@@ -214,8 +413,18 @@ export default function VacancyCompaniesPage() {
                     </p>
                   )}
                 </div>
+                </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap pl-7 sm:pl-0">
+                  <button
+                    type="button"
+                    onClick={() => handleCopyRow(c)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-bold hover:bg-indigo-100"
+                    title="Copy single company row for Excel / Sheet"
+                  >
+                    {copiedKey === `row-${c.phone}` ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                    {copiedKey === `row-${c.phone}` ? "Copied" : "Copy"}
+                  </button>
                   <a
                     href={`tel:${c.phone}`}
                     className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-blue-50 text-blue-700 text-xs font-bold hover:bg-blue-100"
@@ -241,7 +450,8 @@ export default function VacancyCompaniesPage() {
                   </Link>
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

@@ -548,3 +548,165 @@ export function downloadWeeklyStaffExcelReport(params: {
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
 }
+
+/**
+ * Generates a styled Excel (.xls) report for Vacancy Companies
+ * Ready for staff sharing, follow-up & placement tracking.
+ */
+export function downloadVacancyCompaniesExcel(params: {
+  companies: Array<{
+    name: string;
+    phone: string;
+    role: string;
+    qualification?: string;
+    city?: string;
+    experience?: string;
+    salary?: string;
+    remarks?: string;
+    caller?: string;
+    date?: string;
+  }>;
+  fileName?: string;
+}) {
+  const today = getISTDate();
+
+  const cleanStr = (val: any) =>
+    String(val || "")
+      .replace(/[\u202F\u00A0]/g, " ")
+      .replace(/\[Vacancy Tick\]\s*/gi, "")
+      .replace(/[\r\n]+/g, " ")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .trim();
+
+  const uniqueCities = new Set(
+    params.companies.map((c) => (c.city || "").trim().toLowerCase()).filter(Boolean)
+  ).size;
+
+  const rowsHtml = params.companies
+    .map((c, idx) => {
+      const rowBg = idx % 2 === 0 ? "#FFFFFF" : "#F8FAFC";
+      return `
+    <tr style="background-color: ${rowBg};">
+      <td style="text-align: center; mso-number-format: '\\@';">${idx + 1}</td>
+      <td style="mso-number-format: '\\@'; font-weight: 700; color: #0F172A;">${cleanStr(c.name)}</td>
+      <td style="text-align: center; mso-number-format: '\\@'; font-family: Consolas, monospace; font-weight: bold; color: #1E293B;">${cleanStr(c.phone)}</td>
+      <td style="text-align: center; background-color: #D1FAE5; color: #065F46; font-weight: bold;">Vacancy Open</td>
+      <td style="mso-number-format: '\\@'; font-weight: 600; color: #1E3A8A;">${cleanStr(c.role)}</td>
+      <td style="text-align: center; mso-number-format: '\\@';">${cleanStr(c.qualification) || "-"}</td>
+      <td style="text-align: center; mso-number-format: '\\@';">${cleanStr(c.experience) || "-"}</td>
+      <td style="text-align: center; mso-number-format: '\\@'; font-weight: 600; color: #065F46;">${cleanStr(c.salary) || "-"}</td>
+      <td style="text-align: center; mso-number-format: '\\@';">${cleanStr(c.city) || "-"}</td>
+      <td style="mso-number-format: '\\@'; color: #334155;">${cleanStr(c.remarks) || "-"}</td>
+      <td style="text-align: center; mso-number-format: '\\@';">${cleanStr(c.caller) || "Staff"}</td>
+      <td style="text-align: center; white-space: nowrap; mso-number-format: 'yyyy-mm-dd';">${cleanStr(c.date) || "-"}</td>
+      <td style="text-align: center; mso-number-format: '\\@'; color: #64748B;"></td>
+    </tr>`;
+    })
+    .join("");
+
+  const html = `
+<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+<head>
+  <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+  <!--[if gte mso 9]>
+  <xml>
+    <x:ExcelWorkbook>
+      <x:ExcelWorksheets>
+        <x:ExcelWorksheet>
+          <x:Name>Vacancy Companies</x:Name>
+          <x:WorksheetOptions>
+            <x:DisplayGridlines/>
+            <x:FreezePanes/>
+            <x:FrozenNoSplit/>
+            <x:SplitHorizontal>6</x:SplitHorizontal>
+            <x:TopRowBottomPane>6</x:TopRowBottomPane>
+            <x:ActivePane>2</x:ActivePane>
+            <x:Print>
+              <x:ValidPrinterInfo/>
+            </x:Print>
+          </x:WorksheetOptions>
+        </x:ExcelWorksheet>
+      </x:ExcelWorksheets>
+    </x:ExcelWorkbook>
+  </xml>
+  <![endif]-->
+  <style>
+    body { font-family: 'Segoe UI', Calibri, Arial, sans-serif; font-size: 11pt; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { border: 1px solid #CBD5E1; padding: 8px 10px; font-size: 10.5pt; vertical-align: middle; }
+    .banner { background-color: #064E3B; color: #FFFFFF; font-size: 16pt; font-weight: bold; text-align: center; height: 44px; }
+    .sub-banner { background-color: #047857; color: #ECFDF5; font-size: 10pt; text-align: center; height: 24px; }
+    .kpi-hdr { background-color: #F1F5F9; color: #334155; font-weight: bold; font-size: 10pt; }
+    .kpi-val { font-weight: bold; font-size: 11pt; color: #0F172A; text-align: center; }
+    .th-col { background-color: #142B52; color: #FFFFFF; font-weight: bold; font-size: 10.5pt; text-align: center; height: 34px; white-space: nowrap; }
+  </style>
+</head>
+<body>
+  <table>
+    <col style="width: 45pt;" />
+    <col style="width: 170pt;" />
+    <col style="width: 115pt;" />
+    <col style="width: 105pt;" />
+    <col style="width: 185pt;" />
+    <col style="width: 125pt;" />
+    <col style="width: 90pt;" />
+    <col style="width: 135pt;" />
+    <col style="width: 110pt;" />
+    <col style="width: 240pt;" />
+    <col style="width: 100pt;" />
+    <col style="width: 95pt;" />
+    <col style="width: 130pt;" />
+
+    <tr>
+      <td colspan="13" class="banner">WEGROW JOBZ — ACTIVE VACANCY COMPANIES LIST</td>
+    </tr>
+    <tr>
+      <td colspan="13" class="sub-banner">Staff Follow-up &amp; Candidate Placement Sheet &nbsp;|&nbsp; Generated on ${today} (IST)</td>
+    </tr>
+    <tr><td colspan="13" style="height: 8px; border: none;"></td></tr>
+    <tr>
+      <td colspan="2" class="kpi-hdr">Report Date:</td>
+      <td colspan="2" class="kpi-val" style="mso-number-format: 'yyyy-mm-dd';">${today}</td>
+      <td colspan="2" class="kpi-hdr">Total Active Vacancies:</td>
+      <td colspan="3" class="kpi-val" style="background-color: #D1FAE5; color: #065F46; font-size: 12.5pt;">${params.companies.length}</td>
+      <td colspan="2" class="kpi-hdr">Cities Covered:</td>
+      <td colspan="2" class="kpi-val" style="background-color: #EFF6FF; color: #1D4ED8; font-size: 12pt;">${uniqueCities || "-"}</td>
+    </tr>
+    <tr><td colspan="13" style="height: 10px; border: none;"></td></tr>
+    <thead>
+      <tr>
+        <th class="th-col">S.No</th>
+        <th class="th-col">Company Name</th>
+        <th class="th-col">Phone Number</th>
+        <th class="th-col">Status</th>
+        <th class="th-col">Roles / Requirement</th>
+        <th class="th-col">Qualification</th>
+        <th class="th-col">Experience</th>
+        <th class="th-col">Salary</th>
+        <th class="th-col">Location</th>
+        <th class="th-col">Notes / Remarks</th>
+        <th class="th-col">Staff</th>
+        <th class="th-col">Date</th>
+        <th class="th-col">Follow-up Status</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${rowsHtml || `<tr><td colspan="13" style="text-align: center; color: #64748B;">No active vacancy companies found.</td></tr>`}
+    </tbody>
+  </table>
+</body>
+</html>`.trim();
+
+  const blob = new Blob([html], { type: "application/vnd.ms-excel;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = params.fileName || `WeGrow_Vacancy_Companies_${today}.xls`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
