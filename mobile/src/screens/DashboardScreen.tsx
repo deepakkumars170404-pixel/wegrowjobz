@@ -174,8 +174,9 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({ onAddManualCal
       const staff = settings.callerName || "Muthumeena";
       const att = await StorageService.getTodayAttendance(staff);
       const todayStr = att?.date || getISTDate();
+      const todayStaffCalls = ExportService.filterCallsForStaffDay(allCalls, staff, todayStr);
 
-      const excelData = ExportService.generateDailyCallReportExcel(att, filteredCalls, staff);
+      const excelData = ExportService.generateDailyCallReportExcel(att, todayStaffCalls, staff);
       const fileName = `WeGrow_Daily_Call_Report_${staff}_${todayStr}.xls`;
       const shareTitle = `WeGrow Daily Calls Report - ${staff} (${todayStr})`;
 
@@ -184,7 +185,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({ onAddManualCal
       if (fileShared) return;
 
       // 2. Fallback to standard share with enhanced CSV
-      const csvData = ExportService.generateDailyCallReportCSV(att, filteredCalls, staff);
+      const csvData = ExportService.generateDailyCallReportCSV(att, todayStaffCalls, staff);
       await Share.share({
         title: shareTitle,
         message: csvData,

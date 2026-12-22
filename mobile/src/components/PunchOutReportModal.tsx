@@ -51,11 +51,17 @@ export const PunchOutReportModal: React.FC<PunchOutReportModalProps> = ({
     return `${mins}m ${secs}s`;
   };
 
+  const todayStr = attendance.date || getISTDate();
+  const scopedCalls = ExportService.filterCallsForStaffDay(todayCalls, staffName, todayStr);
+  const scopedSpokenSeconds = scopedCalls.reduce(
+    (sum, c) => sum + (Number(c.durationSeconds ?? c.duration_seconds) || 0),
+    0
+  );
+
   const handleShareReport = async () => {
-    const todayStr = attendance.date || getISTDate();
     const excelData = ExportService.generateDailyCallReportExcel(
       attendance,
-      todayCalls,
+      scopedCalls,
       staffName
     );
 
@@ -69,7 +75,7 @@ export const PunchOutReportModal: React.FC<PunchOutReportModalProps> = ({
     // 2. Fallback to standard share with enhanced CSV
     const csvData = ExportService.generateDailyCallReportCSV(
       attendance,
-      todayCalls,
+      scopedCalls,
       staffName
     );
     try {
@@ -152,7 +158,7 @@ export const PunchOutReportModal: React.FC<PunchOutReportModalProps> = ({
                 <Text style={styles.statLabel}>Total Calls Logged:</Text>
               </View>
               <Text style={styles.statValueBold}>
-                {attendance.totalCallsToday} calls
+                {scopedCalls.length} calls
               </Text>
             </View>
 
@@ -162,7 +168,7 @@ export const PunchOutReportModal: React.FC<PunchOutReportModalProps> = ({
                 <Text style={styles.statLabel}>Total Talk Time:</Text>
               </View>
               <Text style={[styles.statValueBold, { color: "#16A34A" }]}>
-                {formatSec(attendance.spokenSeconds)}
+                {formatSec(scopedSpokenSeconds)}
               </Text>
             </View>
           </View>

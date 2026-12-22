@@ -32,6 +32,7 @@ import { Lead, StaffMember, AppMode, AttendanceRecord, CallRecord } from "./src/
 import { ApiService } from "./src/services/api";
 import { StorageService } from "./src/services/storage";
 import { TelephonyService, OfficeCallLoggedEvent } from "./src/services/telephony";
+import { ExportService } from "./src/services/exportService";
 import { getISTDate } from "./src/utils/ist";
 
 type Tab = "queue" | "dashboard" | "settings";
@@ -261,22 +262,28 @@ export default function App() {
           text: "Yes, Punch Out",
           style: "destructive",
           onPress: async () => {
-            const history = await StorageService.getCallHistory();
+            // Try syncing pending/device calls first so the Punch Out report has the exact latest calls
+            try {
+              await ApiService.syncPendingCalls();
+              await ApiService.backfillTodayOfficeCallsFromDevice(activeStaff);
+            } catch {}
+            const [history, freshRes] = await Promise.all([
+              StorageService.getCallHistory(),
+              ApiService.fetchAllCalls().catch(() => ({ calls: [] as CallRecord[] })),
+            ]);
             const todayStr = getISTDate();
-            const todayCalls = history.filter((h) => {
-              if (h.callDate && h.callDate.startsWith(todayStr)) return true;
-              if (h.callStartTime && h.callStartTime.startsWith(todayStr)) return true;
-              if (h.timestamp) {
-                const tsDate = getISTDate(h.timestamp);
-                if (tsDate === todayStr) return true;
-              }
-              return false;
-            });
+            const combined = [...(freshRes.calls || []), ...history];
+            const todayCalls = ExportService.filterCallsForStaffDay(combined, activeStaff, todayStr);
+            const exactCallsCount = todayCalls.length;
+            const exactSpokenSec = todayCalls.reduce(
+              (sum, c) => sum + (Number(c.durationSeconds ?? c.duration_seconds) || 0),
+              0
+            );
 
             const updatedAtt = await StorageService.punchOutAttendance(
               activeStaff,
-              completedCallsCount,
-              spokenSeconds
+              exactCallsCount,
+              exactSpokenSec
             );
 
             if (updatedAtt) {
