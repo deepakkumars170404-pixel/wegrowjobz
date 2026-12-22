@@ -24,6 +24,7 @@ import {
 import { useCRM } from "@/context/CRMContext";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { FollowUpTask, WEGROW_STAFF_MEMBERS } from "@/types";
+import { getISTDate } from "@/lib/ist";
 
 export default function FollowUpsPage() {
   const { followUps, markFollowUpCompleted, rescheduleFollowUp, currentUser, activeUserRole } = useCRM();
@@ -98,7 +99,7 @@ export default function FollowUpsPage() {
 
       return true;
     });
-  }, [followUps, activeTab, selectedStaff, searchQuery]);
+  }, [scopedFollowUps, isSupervisor, activeTab, selectedStaff, searchQuery]);
 
   // Sort Filtered Tasks (Upcoming / Newest / Oldest)
   const sortedTasks = useMemo(() => {
@@ -133,9 +134,9 @@ export default function FollowUpsPage() {
 
   const handleOpenReschedule = (task: FollowUpTask) => {
     setRescheduleModalTask(task);
-    setNewDate(task.followUpDate !== "-" ? task.followUpDate : "2026-10-31");
-    setNewTime(task.followUpTime || "11:00 AM");
-    setRescheduleRemarks(task.remarks);
+    setNewDate(task.followUpDate && task.followUpDate !== "-" ? task.followUpDate : getISTDate());
+    setNewTime(task.followUpTime || "10:30 AM");
+    setRescheduleRemarks(task.remarks || "");
   };
 
   const handleSaveReschedule = (e: React.FormEvent) => {
@@ -555,10 +556,22 @@ export default function FollowUpsPage() {
                   className="w-full px-3 py-2 border rounded-xl bg-white"
                 >
                   <option value="10:00 AM">10:00 AM (Morning)</option>
+                  <option value="10:30 AM">10:30 AM (Morning)</option>
+                  <option value="11:00 AM">11:00 AM (Morning)</option>
                   <option value="11:30 AM">11:30 AM (Mid-day)</option>
                   <option value="02:30 PM">02:30 PM (Afternoon)</option>
                   <option value="04:00 PM">04:00 PM (Tea-time)</option>
                   <option value="05:30 PM">05:30 PM (Evening)</option>
+                  {![
+                    "10:00 AM",
+                    "10:30 AM",
+                    "11:00 AM",
+                    "11:30 AM",
+                    "02:30 PM",
+                    "04:00 PM",
+                    "05:30 PM",
+                  ].includes(newTime) &&
+                    newTime && <option value={newTime}>{newTime}</option>}
                 </select>
               </div>
 

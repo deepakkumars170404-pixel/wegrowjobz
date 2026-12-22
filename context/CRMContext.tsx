@@ -1847,20 +1847,24 @@ export const CRMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setLeads(updatedLeads);
     }
 
-    // Immediately persist to Supabase follow_ups table
+    // Immediately persist to Supabase jobz_follow_ups & jobz_leads tables
     if (isSupabaseConfigured() && supabase) {
       supabase
-        .from("follow_ups")
+        .from("jobz_follow_ups")
         .update({ status: "Completed" })
         .eq("id", id)
-        .then(() => {}, () => {});
+        .then(({ error }) => {
+          if (error) console.error("markFollowUpCompleted error:", error);
+        });
 
       if (targetTask && targetTask.leadId) {
         supabase
-          .from("leads")
+          .from("jobz_leads")
           .update({ next_follow_up_date: null, next_follow_up_time: null })
           .eq("id", targetTask.leadId)
-          .then(() => {}, () => {});
+          .then(({ error }) => {
+            if (error) console.error("markFollowUpCompleted lead update error:", error);
+          });
       }
     }
 
@@ -1894,16 +1898,20 @@ export const CRMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     if (isSupabaseConfigured() && supabase) {
       supabase
-        .from("follow_ups")
+        .from("jobz_follow_ups")
         .update({ status: "Completed" })
         .eq("lead_id", leadId)
-        .then(() => {}, () => {});
+        .then(({ error }) => {
+          if (error) console.error("completeLeadFollowUp error:", error);
+        });
 
       supabase
-        .from("leads")
+        .from("jobz_leads")
         .update({ next_follow_up_date: null, next_follow_up_time: null })
         .eq("id", leadId)
-        .then(() => {}, () => {});
+        .then(({ error }) => {
+          if (error) console.error("completeLeadFollowUp lead update error:", error);
+        });
     }
 
     persistLeads(updatedLeads, updatedFu);
@@ -1920,33 +1928,73 @@ export const CRMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     newTime: string,
     remarks?: string
   ) => {
+    const targetTask = followUps.find((fu) => fu.id === id);
+    const todayStr = getISTDate();
+    const tmrw = new Date();
+    tmrw.setDate(tmrw.getDate() + 1);
+    const tomorrowStr = getISTDate(tmrw);
+
+    let newStatus: FollowUpTask["status"] = "Upcoming";
+    if (newDate < todayStr) newStatus = "Overdue";
+    else if (newDate === todayStr) newStatus = "Today";
+    else if (newDate === tomorrowStr) newStatus = "Tomorrow";
+
     const updated = followUps.map((fu) =>
       fu.id === id
         ? {
             ...fu,
             followUpDate: newDate,
             followUpTime: newTime,
-            status: "Upcoming" as const,
-            remarks: remarks || fu.remarks,
+            status: newStatus,
+            remarks: remarks !== undefined ? remarks : fu.remarks,
           }
         : fu
     );
     setFollowUps(updated);
 
+    let updatedLeads = leads;
+    if (targetTask && targetTask.leadId) {
+      updatedLeads = leads.map((l) =>
+        l.id === targetTask.leadId
+          ? {
+              ...l,
+              nextFollowUpDate: newDate,
+              nextFollowUpTime: newTime,
+            }
+          : l
+      );
+      setLeads(updatedLeads);
+    }
+
     if (isSupabaseConfigured() && supabase) {
       supabase
-        .from("follow_ups")
+        .from("jobz_follow_ups")
         .update({
           scheduled_date: newDate,
           scheduled_time: newTime,
           status: "Pending",
-          remarks: remarks || "",
+          remarks: remarks !== undefined ? remarks : targetTask?.remarks || "",
         })
         .eq("id", id)
-        .then(() => {}, () => {});
+        .then(({ error }) => {
+          if (error) console.error("rescheduleFollowUp error:", error);
+        });
+
+      if (targetTask && targetTask.leadId) {
+        supabase
+          .from("jobz_leads")
+          .update({
+            next_follow_up_date: newDate,
+            next_follow_up_time: newTime,
+          })
+          .eq("id", targetTask.leadId)
+          .then(({ error }) => {
+            if (error) console.error("rescheduleFollowUp lead update error:", error);
+          });
+      }
     }
 
-    persistLeads(leads, updated);
+    persistLeads(updatedLeads, updated);
     showToast({
       type: "info",
       title: "Follow-up Rescheduled",
@@ -1964,7 +2012,7 @@ export const CRMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     if (isSupabaseConfigured() && supabase) {
       supabase
-        .from("follow_ups")
+        .from("jobz_follow_ups")
         .insert({
           id: newTask.id,
           lead_id: newTask.leadId || null,
@@ -1977,7 +2025,9 @@ export const CRMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           status: "Pending",
           remarks: newTask.remarks || "",
         })
-        .then(() => {}, () => {});
+        .then(({ error }) => {
+          if (error) console.error("addNewFollowUp error:", error);
+        });
     }
 
     persistLeads(leads, updated);
