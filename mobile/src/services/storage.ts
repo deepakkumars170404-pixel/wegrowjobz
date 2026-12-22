@@ -199,7 +199,12 @@ export const StorageService = {
 
   async addPendingCall(call: CallRecord): Promise<void> {
     const pending = await StorageService.getPendingCalls();
-    pending.unshift(call);
+    const idx = pending.findIndex((p) => p.id === call.id);
+    if (idx >= 0) {
+      pending[idx] = call;
+    } else {
+      pending.unshift(call);
+    }
     await AsyncStorage.setItem(KEYS.PENDING_CALLS, JSON.stringify(pending));
   },
 
@@ -231,7 +236,23 @@ export const StorageService = {
   },
 
   async addCallRecord(call: CallRecord): Promise<void> {
-    const history = await StorageService.getCallHistory();
+    let history = await StorageService.getCallHistory();
+    const isManual = !String(call.id || "").startsWith("CR-AUTO-") && !String(call.remarks || call.notes || "").includes("Auto-recorded from Office SIM");
+    const cPhone = String(call.phone || call.studentPhone || "").replace(/\D/g, "").slice(-10);
+    const cDate = String(call.callDate || "").trim();
+    const cTime = String(call.callTime || call.fromTime || call.callStartTime || "").replace(/[^0-9a-zA-Z]/g, "").toLowerCase();
+
+    if (isManual && cPhone && cDate && cTime) {
+      history = history.filter((h) => {
+        const hIsAuto = String(h.id || "").startsWith("CR-AUTO-") || String(h.remarks || h.notes || "").includes("Auto-recorded from Office SIM");
+        if (!hIsAuto) return true;
+        const hPhone = String(h.phone || h.studentPhone || "").replace(/\D/g, "").slice(-10);
+        const hDate = String(h.callDate || "").trim();
+        const hTime = String(h.callTime || h.fromTime || h.callStartTime || "").replace(/[^0-9a-zA-Z]/g, "").toLowerCase();
+        return !(hPhone === cPhone && hDate === cDate && hTime === cTime);
+      });
+    }
+
     const exists = history.findIndex((h) => h.id === call.id);
     if (exists >= 0) {
       history[exists] = call;

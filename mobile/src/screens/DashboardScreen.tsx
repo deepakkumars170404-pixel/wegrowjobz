@@ -209,7 +209,12 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({ onAddManualCal
           setAllCalls(fresh.calls);
         }
         const totalSynced = res.syncedCount + backfill.uploadedCount;
-        if (totalSynced > 0) {
+        if (res.pendingCount > 0) {
+          Alert.alert(
+            "Sync Partial / Offline",
+            `Synced ${totalSynced} call(s). ${res.pendingCount} call(s) still pending — check mobile data / Wi-Fi and tap Sync again.`
+          );
+        } else if (totalSynced > 0) {
           Alert.alert("Cloud Synced", `Uploaded ${totalSynced} missing/offline calls (${backfill.uploadedCount} from Phone CallLog) to Supabase CRM!`);
         } else {
           Alert.alert("All Synced", `All phone dialer calls are synced! (${fresh.calls.length} total)`);
@@ -290,48 +295,32 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({ onAddManualCal
         if (p10.length === 10) {
           const { data: foundLeads } = await supabaseMobile
             .from("jobz_leads")
-            .select("id, notes")
+            .select("id")
             .ilike("phone", `%${p10}`)
             .limit(1);
 
           if (foundLeads && foundLeads.length > 0) {
             const leadRow = foundLeads[0];
-            const prevNotes = String(leadRow.notes || "")
-              .replace(/\[Vacancy Tick\]/gi, "")
-              .replace(/\s*•\s*•\s*/g, " • ")
-              .replace(/^\s*•\s*|\s*•\s*$/g, "")
-              .trim();
-            const nextLeadNotes = nextTicked
-              ? [
-                  prevNotes.includes("[HR / Company]") ? "" : "[HR / Company]",
-                  "[Vacancy Tick]",
-                  prevNotes,
-                ]
-                  .filter(Boolean)
-                  .join(" • ")
-              : prevNotes;
-
             await supabaseMobile
               .from("jobz_leads")
               .update({
                 status: nextTicked ? "Requirement Open" : "Interested",
                 stage: nextTicked ? "Requirement Open" : "Interested",
-                notes: nextLeadNotes,
+                updated_at: new Date().toISOString(),
               })
               .eq("id", leadRow.id);
           } else if (nextTicked) {
             await supabaseMobile.from("jobz_leads").insert([
               {
                 id: `lead-vac-${Date.now()}`,
-                name: item.studentName || "Company / HR",
+                student_name: item.studentName || "Company / HR",
                 phone: p10,
-                course: item.courseInterested || item.preferredDomain || "Vacancy Open",
+                course_interested: item.courseInterested || item.preferredDomain || "Vacancy Open",
                 status: "Requirement Open",
                 stage: "Requirement Open",
-                assigned_to: item.callerName || "Staff",
-                qualification: item.qualification || "",
-                notes: updatedRemarks,
-                date: item.callDate || getISTDate(),
+                assigned_caller: item.callerName || "Staff",
+                qualification: item.qualification || null,
+                enquiry_date: item.callDate || getISTDate(),
               },
             ]);
           }
@@ -357,9 +346,33 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({ onAddManualCal
   const pickedPercentage = totalAcademyCalls > 0 ? Math.round((attendedCallsCount / totalAcademyCalls) * 100) : 0;
   const missedPercentage = totalAcademyCalls > 0 ? Math.round((notAttendedCallsCount / totalAcademyCalls) * 100) : 0;
 
-  // Filtered Calls list for audit feed
+  // Filtered & deduplicated Calls list (always prefer manual CR-* form over CR-AUTO-* duplicate)
   const filteredCalls = useMemo(() => {
+    const isAuto = (c: CallRecord) =>
+      String(c.id || "").startsWith("CR-AUTO-") ||
+      String(c.remarks || c.notes || "").includes("Auto-recorded from Office SIM");
+
+    const manualSigs = new Set<string>();
+    for (const c of allCalls) {
+      if (!isAuto(c)) {
+        const p10 = String(c.phone || c.studentPhone || "").replace(/\D/g, "").slice(-10);
+        const d = String(c.callDate || "").trim();
+        const t = String(c.callTime || c.fromTime || c.callStartTime || "").replace(/[^0-9a-zA-Z]/g, "").toLowerCase();
+        if (p10 && d && t) manualSigs.add(`${p10}_${d}_${t}`);
+      }
+    }
+
     return allCalls.filter((c) => {
+      // 0. Hide duplicate CR-AUTO-* card when a saved manual CR-* form exists for the same call
+      if (isAuto(c)) {
+        const p10 = String(c.phone || c.studentPhone || "").replace(/\D/g, "").slice(-10);
+        const d = String(c.callDate || "").trim();
+        const t = String(c.callTime || c.fromTime || c.callStartTime || "").replace(/[^0-9a-zA-Z]/g, "").toLowerCase();
+        if (p10 && d && t && manualSigs.has(`${p10}_${d}_${t}`)) {
+          return false;
+        }
+      }
+
       // 1. Staff Filter
       if (staffFilter !== "All") {
         if (!c.callerName || !c.callerName.toLowerCase().includes(staffFilter.toLowerCase())) {
@@ -479,24 +492,50 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({ onAddManualCal
 
         {/* Audit Meta Badges (Profile Type, Direction, Staff, Status, Time Range, Mindset) */}
         <View style={styles.badgesWrap}>
-          {/* Candidate vs HR / Company Badge */}
+          {/* Candidate vs HR / Company vs Unfilled Badge */}
           {(() => {
-            const isHr = /\[HR\s*\/\s*Company\]/i.test(remarks) || mindset.toLowerCase() === "requirement open" || mindset.toLowerCase() === "not hiring";
+            const isHr =
+              /\[HR\s*\/\s*Company\]|\[Vacancy Tick\]/i.test(remarks) ||
+              mindset.toLowerCase() === "requirement open" ||
+              mindset.toLowerCase() === "not hiring";
+            const isAutoUnfilled =
+              !isHr &&
+              !/\[Candidate\]/i.test(remarks) &&
+              (remarks.includes("Auto-recorded from Office SIM") || String(item.id || "").startsWith("CR-AUTO-"));
             return (
               <View
                 style={[
                   styles.statusBadge,
                   isHr
                     ? { backgroundColor: "#F3E8FF", borderColor: "#D8B4FE", borderWidth: 1 }
+                    : isAutoUnfilled
+                    ? { backgroundColor: "#F1F5F9", borderColor: "#CBD5E1", borderWidth: 1 }
                     : { backgroundColor: "#EFF6FF", borderColor: "#BFDBFE", borderWidth: 1 },
                 ]}
               >
-                <Text style={[styles.statusText, { color: isHr ? "#6B21A8" : "#1D4ED8" }]}>
-                  {isHr ? "🏢 HR / Company" : "👤 Candidate"}
+                <Text
+                  style={[
+                    styles.statusText,
+                    { color: isHr ? "#6B21A8" : isAutoUnfilled ? "#475569" : "#1D4ED8" },
+                  ]}
+                >
+                  {isHr ? "🏢 HR / Company" : isAutoUnfilled ? "❔ Unfilled / Unknown" : "👤 Candidate"}
                 </Text>
               </View>
             );
           })()}
+
+          {/* Cloud Sync Status Indicator */}
+          {item.syncedToCrm === false && (
+            <View
+              style={[
+                styles.statusBadge,
+                { backgroundColor: "#FEF3C7", borderColor: "#FCD34D", borderWidth: 1 },
+              ]}
+            >
+              <Text style={[styles.statusText, { color: "#92400E" }]}>⏳ Pending Sync</Text>
+            </View>
+          )}
 
           {/* Incoming / Outgoing / Missed Call Badge */}
           {(() => {

@@ -300,13 +300,19 @@ export const ApiService = {
 
   async fetchAllCalls(): Promise<{ success: boolean; calls: CallRecord[]; error?: string }> {
     const collectedCalls: CallRecord[] = [];
+    const seenIds = new Set<string>();
     const seenSignatures = new Set<string>();
+    const rawPool: CallRecord[] = [];
+
+    const isAutoCall = (c: CallRecord) =>
+      String(c.id || "").startsWith("CR-AUTO-") ||
+      String(c.remarks || c.notes || "").includes("Auto-recorded from Office SIM");
 
     const makeCallSig = (phone?: string, date?: string, time?: string) => {
       const cleanPhone = String(phone || "").replace(/\D/g, "").slice(-10);
       const cleanDate = String(date || "").trim();
       const cleanTime = String(time || "").replace(/[^0-9a-zA-Z]/g, "").toLowerCase();
-      return `${cleanPhone}_${cleanDate}_${cleanTime}`;
+      return cleanPhone && cleanDate && cleanTime ? `${cleanPhone}_${cleanDate}_${cleanTime}` : "";
     };
 
     const addUniqueCall = (c: CallRecord) => {
@@ -316,13 +322,14 @@ export const ApiService = {
         c.callTime || c.fromTime || c.callStartTime
       );
       const idKey = c.id || sig;
-      if (!seenSignatures.has(idKey) && (!sig || !seenSignatures.has(sig))) {
-        seenSignatures.add(idKey);
-        if (sig) seenSignatures.add(sig);
-        collectedCalls.push(c);
-      }
+      if (idKey && seenIds.has(idKey)) return;
+      if (sig && seenSignatures.has(sig)) return;
+      if (idKey) seenIds.add(idKey);
+      if (sig) seenSignatures.add(sig);
+      collectedCalls.push(c);
     };
 
+    let fetchedCloudOk = false;
     // 1. Fetch directly from Supabase Cloud (jobz_calls)
     if (isSupabaseReady() && supabaseMobile) {
       try {
@@ -334,7 +341,8 @@ export const ApiService = {
           .select("*")
           .order("created_at", { ascending: false });
 
-        if (!cErr && dbCalls && dbCalls.length > 0) {
+        if (!cErr && Array.isArray(dbCalls)) {
+          fetchedCloudOk = true;
           dbCalls.forEach((c: any) => {
             const rawDur = c.duration_seconds ?? c.durationSeconds;
             const parsedDur =
@@ -351,16 +359,16 @@ export const ApiService = {
             const timeVal = c.call_time || c.from_time || "";
             const dateVal = c.call_date || "";
 
-            addUniqueCall({
+            rawPool.push({
               id: c.id,
               leadId: c.lead_id || "",
               studentName: c.student_name || "Candidate",
               phone: c.phone || "",
               studentPhone: c.phone || "",
               callerName: c.caller_name || "Staff",
-              disposition: c.mindset || c.outcome || "Interested",
+              disposition: c.mindset || c.outcome || "",
               outcome: c.outcome || (parsedDur > 0 ? "Attended Call" : "Not Attended Call"),
-              mindset: c.mindset || c.outcome || "",
+              mindset: c.mindset || "",
               durationSeconds: parsedDur,
               duration_seconds: parsedDur,
               formattedDuration: formatted,
@@ -392,23 +400,39 @@ export const ApiService = {
       }
     }
 
-    // 2. Merge pending offline calls (so offline calls appear immediately)
+    // 2. Merge pending offline calls + unsynced local callHistory calls (so local forms NEVER vanish!)
     try {
-      const pendingCalls = await StorageService.getPendingCalls();
+      const [pendingCalls, localHistory] = await Promise.all([
+        StorageService.getPendingCalls(),
+        StorageService.getCallHistory(),
+      ]);
       pendingCalls.forEach((local) => {
-        addUniqueCall(local);
+        rawPool.push({ ...local, syncedToCrm: false });
+      });
+      localHistory.forEach((local) => {
+        if (!fetchedCloudOk || local.syncedToCrm === false) {
+          rawPool.push(local);
+        }
       });
     } catch {}
 
-    // Sort calls newest first
+    // Prefer manual CR-* form saves over CR-AUTO-* duplicates when deduplicating
+    rawPool.sort((a, b) => {
+      const aAuto = isAutoCall(a) ? 1 : 0;
+      const bAuto = isAutoCall(b) ? 1 : 0;
+      if (aAuto !== bAuto) return aAuto - bAuto;
+      return (b.timestamp || 0) - (a.timestamp || 0);
+    });
+    rawPool.forEach(addUniqueCall);
+
+    // Final sort: newest first
     collectedCalls.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
 
     if (collectedCalls.length > 0) {
       await StorageService.saveCallHistory(collectedCalls);
-      return { success: true, calls: collectedCalls };
+      return { success: fetchedCloudOk, calls: collectedCalls, ...(fetchedCloudOk ? {} : { error: "Offline mode. Showing cached calls." }) };
     }
 
-    // 3. Fallback: cached local calls if completely offline
     const cachedHistory = await StorageService.getCallHistory();
     return { success: false, calls: cachedHistory, error: "Offline mode. Showing cached calls." };
   },
@@ -430,7 +454,10 @@ export const ApiService = {
     }
   },
 
-  async logCallOutcome(record: CallRecord): Promise<{ success: boolean; error?: string }> {
+  async logCallOutcome(
+    record: CallRecord,
+    skipRequeueOnFail = false
+  ): Promise<{ success: boolean; cloudSynced: boolean; error?: string }> {
     let cloudSynced = false;
 
     const activeMode = await StorageService.getAppMode();
@@ -679,11 +706,13 @@ export const ApiService = {
     await StorageService.addCallRecord(record);
 
     if (cloudSynced) {
-      return { success: true };
+      return { success: true, cloudSynced: true };
     } else {
-      // Offline fallback: save into pending queue so it auto-syncs when online
-      await StorageService.addPendingCall(record);
-      return { success: true, error: "Saved locally. Auto-syncing to cloud." };
+      // Offline fallback: save into pending queue so it auto-syncs when online (NEVER lose calls!)
+      if (!skipRequeueOnFail) {
+        await StorageService.addPendingCall(record);
+      }
+      return { success: true, cloudSynced: false, error: "Saved locally. Auto-syncing to cloud." };
     }
   },
 
@@ -824,19 +853,41 @@ export const ApiService = {
     }
   },
 
-  async syncPendingCalls(): Promise<{ syncedCount: number }> {
-    const pending = await StorageService.getPendingCalls();
-    if (pending.length === 0) return { syncedCount: 0 };
+  async syncPendingCalls(): Promise<{ syncedCount: number; pendingCount: number }> {
+    const [pending, history] = await Promise.all([
+      StorageService.getPendingCalls(),
+      StorageService.getCallHistory(),
+    ]);
+
+    // Rescue any unsynced call from local history (last 7 days) even if pending queue was cleared previously!
+    const cutoffDate = getISTDate(Date.now(), -7);
+    const queueMap = new Map<string, CallRecord>();
+    for (const r of pending) {
+      if (r?.id) queueMap.set(r.id, r);
+    }
+    for (const h of history) {
+      if (h?.id && h.syncedToCrm === false) {
+        const d = String(h.callDate || "").slice(0, 10);
+        if (!d || d >= cutoffDate) {
+          if (!queueMap.has(h.id)) {
+            queueMap.set(h.id, h);
+          }
+        }
+      }
+    }
+
+    const toSync = Array.from(queueMap.values());
+    if (toSync.length === 0) return { syncedCount: 0, pendingCount: 0 };
 
     let successCount = 0;
     const remaining: CallRecord[] = [];
 
-    for (const record of pending) {
-      const res = await this.logCallOutcome(record);
-      if (res.success) {
+    for (const record of toSync) {
+      const res = await this.logCallOutcome(record, true);
+      if (res.cloudSynced) {
         successCount++;
       } else {
-        remaining.push(record);
+        remaining.push({ ...record, syncedToCrm: false });
       }
     }
 
@@ -845,7 +896,7 @@ export const ApiService = {
     } else {
       await StorageService.savePendingCalls(remaining);
     }
-    return { syncedCount: successCount };
+    return { syncedCount: successCount, pendingCount: remaining.length };
   },
 
   async backfillTodayOfficeCallsFromDevice(callerName: string): Promise<{ uploadedCount: number }> {

@@ -398,15 +398,15 @@ export const CallModal: React.FC<CallModalProps> = ({
 
     try {
       const res = await ApiService.logCallOutcome(record);
-      if (res && res.success) {
-        Alert.alert("Success", "Call outcome & candidate profile saved and synced to Web CRM!");
+      if (res && res.cloudSynced) {
+        Alert.alert("Success", "Call outcome & profile saved and synced to Web CRM!");
       } else {
-        Alert.alert("Saved", "Saved in phone. Auto-syncing to Web CRM.");
+        Alert.alert("Saved Offline", "Saved safely in phone. Will auto-sync to Web CRM when internet is back.");
       }
       onSaveSuccess();
       onClose();
     } catch (err: any) {
-      Alert.alert("Saved", "Saved in phone. Auto-syncing to Web CRM.");
+      Alert.alert("Saved Offline", "Saved safely in phone. Will auto-sync to Web CRM when internet is back.");
       onSaveSuccess();
       onClose();
     } finally {
