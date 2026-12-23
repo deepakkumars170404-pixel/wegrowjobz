@@ -85,14 +85,24 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const isAdmin = activeUserRole === "Admin";
   const isManagement = isOwner || isAdmin;
 
-  const pendingFollowUpCount = followUps.filter((f) => {
-    const isPending = f.status === "Today" || f.status === "Overdue" || (f.status as string) === "Pending";
-    if (!isPending) return false;
-    if (!isManagement && currentUser?.name) {
-      return (f.assignedCaller || "").toLowerCase().includes(currentUser.name.toLowerCase());
+  const pendingFollowUpCount = (() => {
+    const uniqueActive = new Set<string>();
+    for (const f of followUps) {
+      const isPending =
+        f.status === "Today" ||
+        f.status === "Overdue" ||
+        f.status === "Tomorrow" ||
+        f.status === "Upcoming" ||
+        (f.status as string) === "Pending";
+      if (!isPending) continue;
+      if (!isManagement && currentUser?.name) {
+        if (!(f.assignedCaller || "").toLowerCase().includes(currentUser.name.toLowerCase())) continue;
+      }
+      const p10 = String(f.phone || "").replace(/\D/g, "").slice(-10);
+      uniqueActive.add(p10.length >= 7 ? p10 : (f.leadId || f.id));
     }
-    return true;
-  }).length;
+    return uniqueActive.size;
+  })();
 
   const navItems = isOwner
     ? [

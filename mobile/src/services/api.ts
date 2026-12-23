@@ -625,10 +625,11 @@ export const ApiService = {
           } catch {}
         }
 
-        // Insert ONE fresh Pending follow-up ONLY if a new follow-up date is scheduled & lead isn't closed
+        // Insert ONE deterministic follow-up row per 10-digit phone (guarantees 1 row per number in DB forever)
         if (keepFollowUpDate) {
+          const deterministicFuId = last10 && last10.length >= 7 ? `fu-${last10}` : `fu-${safeLeadId}`;
           const fuPayload: any = {
-            id: `fu-${safeLeadId}-${Date.now()}`,
+            id: deterministicFuId,
             lead_id: safeLeadId,
             student_name: record.studentName,
             phone: record.phone,

@@ -36,8 +36,8 @@ export default function FollowUpsPage() {
     activeUserRole.includes("Admin");
 
   const [activeTab, setActiveTab] = useState<
-    "All" | "Today" | "Tomorrow" | "Overdue" | "Upcoming" | "Completed"
-  >("All");
+    "Active" | "All" | "Today" | "Tomorrow" | "Overdue" | "Upcoming" | "Completed"
+  >("Active");
 
   const [selectedStaff, setSelectedStaff] = useState<string>("All");
   const [sortBy, setSortBy] = useState<"upcoming" | "newest" | "oldest">("upcoming");
@@ -49,14 +49,41 @@ export default function FollowUpsPage() {
   const [newTime, setNewTime] = useState("11:00 AM");
   const [rescheduleRemarks, setRescheduleRemarks] = useState("");
 
+  // 1 Number = 1 Row: deduplicate follow-ups by 10-digit phone (prefer active/pending over Completed, newest first)
   const scopedFollowUps = useMemo(() => {
-    if (isSupervisor) return followUps;
-    const myName = (currentUser?.name || "Muthumeena").toLowerCase();
-    return followUps.filter((f) => (f.assignedCaller || "").toLowerCase().includes(myName));
+    const roleFiltered = isSupervisor
+      ? followUps
+      : followUps.filter((f) =>
+          (f.assignedCaller || "").toLowerCase().includes((currentUser?.name || "Muthumeena").toLowerCase())
+        );
+
+    const byKey = new Map<string, FollowUpTask>();
+    for (const f of roleFiltered) {
+      const p10 = String(f.phone || "").replace(/\D/g, "").slice(-10);
+      const key = p10.length >= 7 ? p10 : (f.leadId || f.id);
+      const existing = byKey.get(key);
+      if (!existing) {
+        byKey.set(key, f);
+        continue;
+      }
+      const existingActive = existing.status !== "Completed";
+      const curActive = f.status !== "Completed";
+      if (!existingActive && curActive) {
+        byKey.set(key, f);
+      } else if (existingActive === curActive) {
+        const exTime = new Date(existing.lastContacted || existing.followUpDate || 0).getTime() || 0;
+        const curTime = new Date(f.lastContacted || f.followUpDate || 0).getTime() || 0;
+        if (curTime >= exTime) {
+          byKey.set(key, f);
+        }
+      }
+    }
+    return Array.from(byKey.values());
   }, [followUps, isSupervisor, currentUser?.name]);
 
   // Counts for tabs
   const allCount = scopedFollowUps.length;
+  const activeCount = scopedFollowUps.filter((f) => f.status !== "Completed").length;
   const todayCount = scopedFollowUps.filter((f) => f.status === "Today").length;
   const tomorrowCount = scopedFollowUps.filter((f) => f.status === "Tomorrow").length;
   const overdueCount = scopedFollowUps.filter((f) => f.status === "Overdue").length;
@@ -67,7 +94,9 @@ export default function FollowUpsPage() {
   const filteredTasks = useMemo(() => {
     return scopedFollowUps.filter((f) => {
       // 1. Tab Status Filter
-      if (activeTab !== "All" && f.status !== activeTab) {
+      if (activeTab === "Active") {
+        if (f.status === "Completed") return false;
+      } else if (activeTab !== "All" && f.status !== activeTab) {
         return false;
       }
 
@@ -199,12 +228,13 @@ export default function FollowUpsPage() {
       {/* 1. Date Status Tabs */}
       <div className="bg-white rounded-2xl p-2 border border-slate-200/90 shadow-soft flex flex-wrap gap-2">
         {[
-          { id: "All", label: "All Follow-ups", count: allCount, color: "text-slate-700 bg-slate-100" },
+          { id: "Active", label: "Active Pending", count: activeCount, color: "text-amber-700 bg-amber-50 font-bold" },
           { id: "Today", label: "Today's Follow-ups", count: todayCount, color: "text-amber-700 bg-amber-50" },
           { id: "Tomorrow", label: "Tomorrow", count: tomorrowCount, color: "text-blue-700 bg-blue-50" },
           { id: "Overdue", label: "Overdue Tasks", count: overdueCount, color: "text-rose-700 bg-rose-50 font-bold" },
           { id: "Upcoming", label: "Upcoming", count: upcomingCount, color: "text-purple-700 bg-purple-50" },
           { id: "Completed", label: "Completed", count: completedCount, color: "text-emerald-700 bg-emerald-50" },
+          { id: "All", label: "All", count: allCount, color: "text-slate-700 bg-slate-100" },
         ].map((tab) => (
           <button
             key={tab.id}
@@ -250,7 +280,7 @@ export default function FollowUpsPage() {
                   All Staff ({allCount})
                 </button>
                 {WEGROW_STAFF_MEMBERS.map((staff) => {
-                  const staffCount = followUps.filter((f) => (f.assignedCaller || "").toLowerCase().includes(staff.toLowerCase())).length;
+                  const staffCount = scopedFollowUps.filter((f) => (f.assignedCaller || "").toLowerCase().includes(staff.toLowerCase())).length;
                   const isSelected = selectedStaff === staff;
                   return (
                     <button

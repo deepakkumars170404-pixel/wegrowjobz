@@ -149,8 +149,27 @@ export async function GET() {
           };
         });
 
-        // Always sort follow-ups by date and time in ascending order
-        mappedFollowUps.sort((a: any, b: any) => {
+        // Deduplicate follow-ups by 10-digit phone (prefer active over Completed, newest first)
+        const fuByPhone = new Map<string, any>();
+        for (const f of mappedFollowUps) {
+          const p10 = String(f.phone || "").replace(/\D/g, "").slice(-10);
+          const k = p10.length >= 7 ? p10 : (f.leadId || f.id);
+          const ex = fuByPhone.get(k);
+          if (!ex) {
+            fuByPhone.set(k, f);
+          } else {
+            const exAct = ex.status !== "Completed";
+            const curAct = f.status !== "Completed";
+            if (!exAct && curAct) {
+              fuByPhone.set(k, f);
+            } else if (exAct === curAct) {
+              const exT = new Date(ex.lastContacted || ex.followUpDate || 0).getTime() || 0;
+              const curT = new Date(f.lastContacted || f.followUpDate || 0).getTime() || 0;
+              if (curT >= exT) fuByPhone.set(k, f);
+            }
+          }
+        }
+        const dedupedFollowUps = Array.from(fuByPhone.values()).sort((a: any, b: any) => {
           const aDate = a.followUpDate || "9999-12-31";
           const bDate = b.followUpDate || "9999-12-31";
           if (aDate !== bDate) return aDate.localeCompare(bDate);
@@ -183,7 +202,7 @@ export async function GET() {
         return NextResponse.json(
           {
             leads: dedupedLeads,
-            followUps: mappedFollowUps,
+            followUps: dedupedFollowUps,
             source: "supabase",
           },
           {
