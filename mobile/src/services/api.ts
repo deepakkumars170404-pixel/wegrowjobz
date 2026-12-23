@@ -536,6 +536,10 @@ export const ApiService = {
           ? `${record.notes}${academicInfo ? ` [${academicInfo}]` : ""}`
           : `Inquiry handled by ${record.callerName}. Spoke for ${record.formattedDuration} (${validStartTime} - ${validEndTime}). Mindset: ${record.disposition}${academicInfo ? ` [${academicInfo}]` : ""}`;
 
+        const isFinalDisposition = /not interested|lost|placed|closed|not hiring|admitted/i.test(String(record.disposition || ""));
+        const keepFollowUpDate = !isFinalDisposition && record.nextFollowUpDate ? record.nextFollowUpDate : null;
+        const keepFollowUpTime = keepFollowUpDate ? (record.nextFollowUpTime || "10:30 AM") : null;
+
         // STEP 1: UPSERT LEAD FIRST (CRITICAL: Satisfies foreign key constraint in calls table!)
         const leadPayload: any = {
           id: safeLeadId,
@@ -551,8 +555,8 @@ export const ApiService = {
           passed_out_year: record.passedOutYear || null,
           college_name: record.collegeName || null,
           ...((record as any).city ? { city: (record as any).city } : {}),
-          next_follow_up_date: record.nextFollowUpDate || null,
-          next_follow_up_time: record.nextFollowUpTime || null,
+          next_follow_up_date: keepFollowUpDate,
+          next_follow_up_time: keepFollowUpTime,
           updated_at: new Date().toISOString(),
         };
 
@@ -597,8 +601,28 @@ export const ApiService = {
           console.warn(`Mobile Supabase ${callsTable} call upsert error:`, cErr);
         }
 
-        // STEP 3: UPSERT FOLLOW-UP TASK IF SCHEDULED
-        if (record.nextFollowUpDate) {
+        // STEP 3: Auto-complete all previous Pending follow-ups for this lead when a manual call is saved
+        // (prevents duplicate Pending rows and removes called follow-ups immediately!)
+        const isManualCall = !String(callId).startsWith("CR-AUTO-") && !String(record.notes || "").includes("Auto-recorded from Office SIM");
+        if (isManualCall) {
+          try {
+            await supabaseMobile
+              .from(followUpsTable)
+              .update({ status: "Completed" })
+              .eq("lead_id", safeLeadId)
+              .neq("status", "Completed");
+            if (last10 && last10.length >= 7) {
+              await supabaseMobile
+                .from(followUpsTable)
+                .update({ status: "Completed" })
+                .ilike("phone", `%${last10}%`)
+                .neq("status", "Completed");
+            }
+          } catch {}
+        }
+
+        // Insert ONE fresh Pending follow-up ONLY if a new follow-up date is scheduled & lead isn't closed
+        if (keepFollowUpDate) {
           const fuPayload: any = {
             id: `fu-${safeLeadId}-${Date.now()}`,
             lead_id: safeLeadId,
@@ -606,8 +630,8 @@ export const ApiService = {
             phone: record.phone,
             caller_name: record.callerName,
             course: targetDomain,
-            scheduled_date: record.nextFollowUpDate,
-            scheduled_time: record.nextFollowUpTime || "10:30 AM",
+            scheduled_date: keepFollowUpDate,
+            scheduled_time: keepFollowUpTime || "10:30 AM",
             status: "Pending",
             remarks: combinedRemarks,
           };

@@ -228,8 +228,12 @@ export const CallModal: React.FC<CallModalProps> = ({
       setQualification(editingCall ? (lead.qualification || "") : "");
       setPassedOutYear(editingCall ? (lead.passedOutYear || "") : "");
       setCollegeName(editingCall ? (lead.collegeName || "") : "");
-      setNextFollowUpDate(lead.nextFollowUpDate || "");
-      setNextFollowUpTime(lead.nextFollowUpTime || "");
+      // On a NEW call, do NOT auto-copy an old/due follow-up date (otherwise saving clears nothing and keeps the lead stuck in Follow-ups!)
+      const todayIst = getISTDate();
+      const rawLeadFu = String(lead.nextFollowUpDate || "").trim().slice(0, 10);
+      const isFutureFu = /^\d{4}-\d{2}-\d{2}$/.test(rawLeadFu) && rawLeadFu > todayIst;
+      setNextFollowUpDate(editingCall ? (lead.nextFollowUpDate || "") : isFutureFu ? rawLeadFu : "");
+      setNextFollowUpTime(editingCall ? (lead.nextFollowUpTime || "") : isFutureFu ? (lead.nextFollowUpTime || "") : "");
       setShowMoreDetails(false);
 
       if (editingCall) {
