@@ -43,7 +43,31 @@ export function downloadStyledExcelReport(params: {
     return `${mins}m ${secs}s`;
   };
 
-  const rowsHtml = params.calls
+  const parseTimeToSeconds = (timeStr?: string): number => {
+    const m = String(timeStr || "")
+      .replace(/[\u202F\u00A0]/g, " ")
+      .trim()
+      .match(/(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?/i);
+    if (!m) return Number.MAX_SAFE_INTEGER;
+    let h = parseInt(m[1], 10);
+    const min = parseInt(m[2], 10);
+    const sec = parseInt(m[3] || "0", 10);
+    const ap = (m[4] || "").toUpperCase();
+    if (ap === "PM" && h < 12) h += 12;
+    if (ap === "AM" && h === 12) h = 0;
+    return h * 3600 + min * 60 + sec;
+  };
+
+  const sortedCalls = [...(params.calls || [])].sort((a, b) => {
+    const aDate = String(a.callDate || a.call_date || today).slice(0, 10);
+    const bDate = String(b.callDate || b.call_date || today).slice(0, 10);
+    if (aDate !== bDate) return aDate.localeCompare(bDate);
+    const aSec = parseTimeToSeconds(a.callStartTime || a.callTime || a.call_time || a.from_time);
+    const bSec = parseTimeToSeconds(b.callStartTime || b.callTime || b.call_time || b.from_time);
+    return aSec - bSec;
+  });
+
+  const rowsHtml = sortedCalls
     .map((c, idx) => {
       const phone = cleanStr(c.phone || c.studentPhone || "");
       const date = cleanStr(c.callDate || c.call_date || today);
@@ -53,16 +77,16 @@ export function downloadStyledExcelReport(params: {
       const endTime = cleanStr(c.callEndTime || c.endTime || c.end_time || "");
       const durSec = Number(c.durationSeconds || c.duration_seconds || 0);
       const durFormatted = cleanStr(c.formattedDuration || c.duration || (durSec > 0 ? formatSec(durSec) : "00:00"));
-      const outcome = cleanStr(c.outcome || (durSec > 0 ? "Attended Call" : "Not Attended Call"));
+      const outcome = durSec > 0 ? "Attended Call" : "Not Attended Call";
       const disposition = cleanStr(c.disposition || c.mindset || outcome);
       const domain = cleanStr(c.preferredDomain || c.courseInterested || c.course_interested || c.studentCourse || "");
-      const exp = cleanStr(c.experienceYears || c.experience_years || "Fresher");
+      const exp = cleanStr(c.experienceYears || c.experience_years || "");
       const qual = cleanStr(c.qualification || "");
       const college = cleanStr(c.collegeName || c.college_name || "");
       const nextFu = cleanStr(c.nextFollowUpDate || c.next_follow_up_date || "");
       const remarks = cleanStr(c.notes || c.remarks || "");
 
-      const isAttended = durSec > 0 || outcome.toLowerCase().includes("attended");
+      const isAttended = durSec > 0;
       const statusBg = isAttended ? "#D1FAE5" : "#FEE2E2";
       const statusColor = isAttended ? "#065F46" : "#991B1B";
 

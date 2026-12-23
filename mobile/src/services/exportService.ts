@@ -44,6 +44,21 @@ export const ExportService = {
 
     const seenIds = new Set<string>();
     const seenSigs = new Set<string>();
+    const parseTimeToSeconds = (timeStr?: string): number => {
+      const m = String(timeStr || "")
+        .replace(/[\u202F\u00A0]/g, " ")
+        .trim()
+        .match(/(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?/i);
+      if (!m) return Number.MAX_SAFE_INTEGER;
+      let h = parseInt(m[1], 10);
+      const min = parseInt(m[2], 10);
+      const sec = parseInt(m[3] || "0", 10);
+      const ap = (m[4] || "").toUpperCase();
+      if (ap === "PM" && h < 12) h += 12;
+      if (ap === "AM" && h === 12) h = 0;
+      return h * 3600 + min * 60 + sec;
+    };
+
     const result: CallRecord[] = [];
     for (const c of sorted) {
       const p10 = String(c.phone || c.studentPhone || "").replace(/\D/g, "").slice(-10);
@@ -58,6 +73,18 @@ export const ExportService = {
       if (sig) seenSigs.add(sig);
       result.push(c);
     }
+
+    // Sort final report chronologically (Morning → Evening) by actual call start time
+    result.sort((a, b) => {
+      const aDate = String(a.callDate || targetDate).slice(0, 10);
+      const bDate = String(b.callDate || targetDate).slice(0, 10);
+      if (aDate !== bDate) return aDate.localeCompare(bDate);
+      const aSec = parseTimeToSeconds(a.callStartTime || a.callTime || a.fromTime);
+      const bSec = parseTimeToSeconds(b.callStartTime || b.callTime || b.fromTime);
+      if (aSec !== bSec) return aSec - bSec;
+      return (a.timestamp || 0) - (b.timestamp || 0);
+    });
+
     return result;
   },
 
