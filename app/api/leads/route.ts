@@ -23,20 +23,49 @@ function ensureStorage() {
 
 export async function GET() {
   try {
-    // 1. If Supabase is configured, fetch live from Supabase Cloud (Jobz dedicated tables)
+    // 1. If Supabase is configured, fetch live from Supabase Cloud using FAST flat indexed queries
+    // (avoids the slow unindexed nested jobz_calls(*) join that caused 57014 timeouts & PGRST003 pool exhaustion)
     if (isSupabaseConfigured() && supabase) {
-      const { data: dbLeads, error: lErr } = await supabase
-        .from("jobz_leads")
-        .select("*, jobz_calls(*)")
-        .order("created_at", { ascending: false });
+      const sevenDaysAgo = new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10);
 
-      const { data: dbFollowUps, error: fErr } = await supabase
-        .from("jobz_follow_ups")
-        .select("*")
-        .order("scheduled_date", { ascending: true });
+      const [
+        { data: dbLeads, error: lErr },
+        { data: dbFollowUps },
+        { data: dbRecentCalls },
+      ] = await Promise.all([
+        supabase
+          .from("jobz_leads")
+          .select(
+            "id,student_name,phone,email,course_interested,preferred_domain,experience_years,current_company,expected_salary,notice_period,call_recording_uri,lead_source,status,priority,stage,assigned_caller,city,enquiry_date,next_follow_up_date,next_follow_up_time,call_count,qualification,passed_out_year,college_name,last_call_date,last_call_outcome,created_at"
+          )
+          .order("created_at", { ascending: false })
+          .limit(1000),
+        supabase
+          .from("jobz_follow_ups")
+          .select("id,lead_id,student_name,phone,course,caller_name,created_at,scheduled_date,scheduled_time,status,remarks")
+          .order("scheduled_date", { ascending: true })
+          .limit(500),
+        supabase
+          .from("jobz_calls")
+          .select("id,lead_id,student_name,phone,caller_name,call_date,call_time,from_time,end_time,duration,duration_formatted,duration_seconds,outcome,mindset,course_interested,qualification,passed_out_year,college_name,remarks")
+          .gte("call_date", sevenDaysAgo)
+          .order("created_at", { ascending: false })
+          .limit(500),
+      ]);
+
+      const callsByLeadId = new Map<string, any[]>();
+      if (Array.isArray(dbRecentCalls)) {
+        for (const c of dbRecentCalls) {
+          if (!c.lead_id) continue;
+          if (!callsByLeadId.has(c.lead_id)) callsByLeadId.set(c.lead_id, []);
+          callsByLeadId.get(c.lead_id)!.push(c);
+        }
+      }
 
       if (!lErr && dbLeads) {
-        const mappedLeads = dbLeads.map((l: any) => ({
+        const mappedLeads = dbLeads.map((l: any) => {
+          const leadCalls = callsByLeadId.get(l.id) || [];
+          return {
           id: l.id,
           studentName: l.student_name,
           phone: l.phone,
@@ -57,14 +86,14 @@ export async function GET() {
           enquiryDate: l.enquiry_date || "",
           nextFollowUpDate: l.next_follow_up_date || "",
           nextFollowUpTime: l.next_follow_up_time || "",
-          callCount: l.call_count || (l.jobz_calls ? l.jobz_calls.length : 0),
+          callCount: l.call_count || leadCalls.length,
           qualification: l.qualification || "",
           passedOutYear: l.passed_out_year || "",
           collegeName: l.college_name || "",
           lastCallDate: l.last_call_date || "",
           lastCallOutcome: l.last_call_outcome || "",
           notes: [],
-          callHistory: (l.jobz_calls || l.calls || []).map((c: any) => ({
+          callHistory: leadCalls.map((c: any) => ({
             id: c.id,
             callDate: c.call_date,
             callTime: c.call_time || c.from_time,
@@ -85,7 +114,8 @@ export async function GET() {
             phone: c.phone || l.phone,
             remarks: c.remarks,
           })),
-        }));
+        };
+        });
 
         const todayStr = new Date().toISOString().split("T")[0];
         const tmrw = new Date();
@@ -150,11 +180,18 @@ export async function GET() {
           }
         }
 
-        return NextResponse.json({
-          leads: dedupedLeads,
-          followUps: mappedFollowUps,
-          source: "supabase",
-        });
+        return NextResponse.json(
+          {
+            leads: dedupedLeads,
+            followUps: mappedFollowUps,
+            source: "supabase",
+          },
+          {
+            headers: {
+              "Cache-Control": "public, s-maxage=15, stale-while-revalidate=30",
+            },
+          }
+        );
       }
     }
 

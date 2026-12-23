@@ -81,11 +81,12 @@ export const ApiService = {
         let dbLeads: any[] | null = null;
         let dbFollowUps: any[] = [];
 
-        // Fetch from target table
+        // Fetch from target table (flat query — NO slow nested jobz_calls(*) embed!)
         const { data, error } = await supabaseMobile
           .from(leadsTable)
-          .select(`*, ${callsRelation}`)
-          .order("created_at", { ascending: false });
+          .select("*")
+          .order("created_at", { ascending: false })
+          .limit(800);
 
         if (!error && data) {
           dbLeads = data;
@@ -336,10 +337,13 @@ export const ApiService = {
         const activeMode = await StorageService.getAppMode();
         const callsTable = activeMode === "jobz" ? "jobz_calls" : "calls";
 
+        const callsSince = getISTDate(Date.now(), -21);
         const { data: dbCalls, error: cErr } = await supabaseMobile
           .from(callsTable)
           .select("*")
-          .order("created_at", { ascending: false });
+          .gte("call_date", callsSince)
+          .order("created_at", { ascending: false })
+          .limit(400);
 
         if (!cErr && Array.isArray(dbCalls)) {
           fetchedCloudOk = true;
