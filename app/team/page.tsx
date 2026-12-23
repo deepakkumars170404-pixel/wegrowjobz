@@ -163,7 +163,10 @@ export default function TeamPerformancePage() {
         .catch(() => {});
     };
     fetchAttForDate();
-    const timer = setInterval(fetchAttForDate, 15000);
+    const timer = setInterval(() => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      fetchAttForDate();
+    }, 60000);
     return () => clearInterval(timer);
   }, [attDateFilter]);
 

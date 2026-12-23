@@ -839,8 +839,12 @@ export const CRMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         .subscribe();
     }
 
-    // Auto-sync polling every 3 seconds so calls/leads saved on Mobile App instantly appear on Web CRM
+    // Auto-sync polling every 45 seconds (skips hidden tabs & overlapping requests to protect Supabase DB load)
+    let isLeadsPollInFlight = false;
     const syncInterval = setInterval(() => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      if (isLeadsPollInFlight) return;
+      isLeadsPollInFlight = true;
       fetch("/api/leads", { cache: "no-store" })
         .then((res) => res.json())
         .then((data) => {
@@ -871,8 +875,11 @@ export const CRMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             });
           }
         })
-        .catch(() => {});
-    }, 3000);
+        .catch(() => {})
+        .finally(() => {
+          isLeadsPollInFlight = false;
+        });
+    }, 45000);
 
     return () => {
       clearInterval(syncInterval);

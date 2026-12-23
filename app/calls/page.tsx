@@ -65,26 +65,41 @@ export default function CallManagementPage() {
   const [directDbCalls, setDirectDbCalls] = useState<any[]>([]);
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
 
-  // Direct fetch from Supabase jobz_calls table for real-time audit feed
+  // Direct fetch from Supabase jobz_calls table (date-scoped & 30s polling to protect DB)
   useEffect(() => {
+    let inFlight = false;
     const fetchDirectCalls = async () => {
       if (!isSupabaseConfigured() || !supabase) return;
+      if (typeof document !== "undefined" && document.hidden) return;
+      if (inFlight) return;
+      inFlight = true;
       try {
-        const { data, error } = await supabase
+        let query = supabase
           .from("jobz_calls")
           .select("*")
           .order("created_at", { ascending: false });
+
+        if (ownerDateFilter && ownerDateFilter !== "All") {
+          query = query.eq("call_date", ownerDateFilter).limit(500);
+        } else {
+          query = query.limit(1000);
+        }
+
+        const { data, error } = await query;
 
         if (!error && data) {
           setDirectDbCalls(data);
         }
       } catch {}
+      finally {
+        inFlight = false;
+      }
     };
 
     fetchDirectCalls();
-    const interval = setInterval(fetchDirectCalls, 4000);
+    const interval = setInterval(fetchDirectCalls, 30000);
     return () => clearInterval(interval);
-  }, []);
+  }, [ownerDateFilter]);
 
   // Determine if call was attended (spoken duration > 0) or not attended
   const isCallAttended = (call: CallRecord) => {
