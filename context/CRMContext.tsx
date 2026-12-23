@@ -59,6 +59,7 @@ interface CRMContextType {
   users: AppUser[];
   currentUser: AppUser;
   isAuthenticated: boolean;
+  isAuthHydrated: boolean;
   setCurrentUser: (user: AppUser) => void;
   loginAsUser: (userIdOrName: string, passwordAttempt: string) => {
     success: boolean;
@@ -212,6 +213,7 @@ export const CRMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   });
   const [currentUser, setCurrentUser] = useState<AppUser>(initialUsers[0]);
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
+  const [isAuthHydrated, setIsAuthHydrated] = useState<boolean>(false);
   const [activeUserRole, setActiveUserRole] = useState<string>("Owner");
 
   // Strict Role Lock: activeUserRole must always match the logged-in user's role
@@ -272,6 +274,9 @@ export const CRMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setIsManagementUnlocked(true);
       }
     } catch {}
+    finally {
+      setIsAuthHydrated(true);
+    }
   }, []);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
@@ -3050,6 +3055,7 @@ export const CRMProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         users,
         currentUser,
         isAuthenticated,
+        isAuthHydrated,
         setCurrentUser,
         loginAsUser,
         updateUserPassword,

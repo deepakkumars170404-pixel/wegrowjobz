@@ -11,7 +11,7 @@ import { WeGrowLogo } from "@/components/shared/WeGrowLogo";
 import { Lock, LogIn, Eye, EyeOff } from "lucide-react";
 
 export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { isAuthenticated, users, loginAsUser } = useCRM();
+  const { isAuthenticated, isAuthHydrated, users, loginAsUser } = useCRM();
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
   const [isAddLeadModalOpen, setIsAddLeadModalOpen] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
@@ -38,6 +38,17 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
     }
     setPassword("");
   };
+
+  if (!isAuthHydrated) {
+    return (
+      <div className="min-h-screen bg-[#F5F7FA] flex items-center justify-center">
+        <div className="flex flex-col items-center gap-3">
+          <div className="w-8 h-8 rounded-full border-3 border-slate-200 border-t-[#142B52] animate-spin" />
+          <p className="text-xs font-semibold text-slate-500">Loading WeGrow Jobz CRM...</p>
+        </div>
+      </div>
+    );
+  }
 
   if (!isAuthenticated) {
     return (
