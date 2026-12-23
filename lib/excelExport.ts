@@ -609,12 +609,41 @@ export function downloadVacancyCompaniesExcel(params: {
     params.companies.map((c) => (c.city || "").trim().toLowerCase()).filter(Boolean)
   ).size;
 
-  const rowsHtml = params.companies
-    .map((c, idx) => {
-      const rowBg = idx % 2 === 0 ? "#FFFFFF" : "#F8FAFC";
-      return `
+  // Sort strictly date-wise (newest date first), then group into dated sections
+  const sortedCompanies = [...params.companies].sort((a, b) => {
+    const ad = String(a.date || "").slice(0, 10);
+    const bd = String(b.date || "").slice(0, 10);
+    const aValid = /^\d{4}-\d{2}-\d{2}$/.test(ad) ? ad : "";
+    const bValid = /^\d{4}-\d{2}-\d{2}$/.test(bd) ? bd : "";
+    if (aValid !== bValid) return bValid.localeCompare(aValid);
+    return String(a.name || "").localeCompare(String(b.name || ""));
+  });
+
+  const dateGroups = new Map<string, typeof sortedCompanies>();
+  for (const c of sortedCompanies) {
+    const d = String(c.date || "").slice(0, 10);
+    const key = /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : "No Date";
+    if (!dateGroups.has(key)) dateGroups.set(key, []);
+    dateGroups.get(key)!.push(c);
+  }
+
+  let runningIdx = 0;
+  const rowsHtml = Array.from(dateGroups.entries())
+    .map(([dateKey, items]) => {
+      const groupBanner = `
+    <tr>
+      <td colspan="13" style="background-color: #E2E8F0; color: #0F172A; font-weight: bold; font-size: 11pt; padding: 7px 10px; border: 1px solid #94A3B8;">
+        Date: ${cleanStr(dateKey)} &nbsp;|&nbsp; ${items.length} ${items.length === 1 ? "Company" : "Companies"}
+      </td>
+    </tr>`;
+      const itemRows = items
+        .map((c, idx) => {
+          runningIdx++;
+          const rowBg = idx % 2 === 0 ? "#FFFFFF" : "#F8FAFC";
+          return `
     <tr style="background-color: ${rowBg};">
-      <td style="text-align: center; mso-number-format: '\\@';">${idx + 1}</td>
+      <td style="text-align: center; mso-number-format: '\\@';">${runningIdx}</td>
+      <td style="text-align: center; white-space: nowrap; mso-number-format: 'yyyy-mm-dd'; font-weight: 600; color: #1E3A8A;">${cleanStr(dateKey === "No Date" ? "-" : dateKey)}</td>
       <td style="mso-number-format: '\\@'; font-weight: 700; color: #0F172A;">${cleanStr(c.name)}</td>
       <td style="text-align: center; mso-number-format: '\\@'; font-family: Consolas, monospace; font-weight: bold; color: #1E293B;">${cleanStr(c.phone)}</td>
       <td style="text-align: center; background-color: #D1FAE5; color: #065F46; font-weight: bold;">Vacancy Open</td>
@@ -625,9 +654,11 @@ export function downloadVacancyCompaniesExcel(params: {
       <td style="text-align: center; mso-number-format: '\\@';">${cleanStr(c.city) || "-"}</td>
       <td style="mso-number-format: '\\@'; color: #334155;">${cleanStr(c.remarks) || "-"}</td>
       <td style="text-align: center; mso-number-format: '\\@';">${cleanStr(c.caller) || "Staff"}</td>
-      <td style="text-align: center; white-space: nowrap; mso-number-format: 'yyyy-mm-dd';">${cleanStr(c.date) || "-"}</td>
       <td style="text-align: center; mso-number-format: '\\@'; color: #64748B;"></td>
     </tr>`;
+        })
+        .join("");
+      return groupBanner + itemRows;
     })
     .join("");
 
@@ -671,6 +702,7 @@ export function downloadVacancyCompaniesExcel(params: {
 <body>
   <table>
     <col style="width: 45pt;" />
+    <col style="width: 95pt;" />
     <col style="width: 170pt;" />
     <col style="width: 115pt;" />
     <col style="width: 105pt;" />
@@ -681,8 +713,7 @@ export function downloadVacancyCompaniesExcel(params: {
     <col style="width: 110pt;" />
     <col style="width: 240pt;" />
     <col style="width: 100pt;" />
-    <col style="width: 95pt;" />
-    <col style="width: 130pt;" />
+    <col style="width: 125pt;" />
 
     <tr>
       <td colspan="13" class="banner">WEGROW JOBZ — ACTIVE VACANCY COMPANIES LIST</td>
@@ -703,6 +734,7 @@ export function downloadVacancyCompaniesExcel(params: {
     <thead>
       <tr>
         <th class="th-col">S.No</th>
+        <th class="th-col">Date</th>
         <th class="th-col">Company Name</th>
         <th class="th-col">Phone Number</th>
         <th class="th-col">Status</th>
@@ -713,8 +745,7 @@ export function downloadVacancyCompaniesExcel(params: {
         <th class="th-col">Location</th>
         <th class="th-col">Notes / Remarks</th>
         <th class="th-col">Staff</th>
-        <th class="th-col">Date</th>
-        <th class="th-col">Follow-up Status</th>
+        <th class="th-col">Posted on Jobz?</th>
       </tr>
     </thead>
     <tbody>
