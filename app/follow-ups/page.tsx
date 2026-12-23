@@ -36,8 +36,8 @@ export default function FollowUpsPage() {
     activeUserRole.includes("Admin");
 
   const [activeTab, setActiveTab] = useState<
-    "Active" | "All" | "Today" | "Tomorrow" | "Overdue" | "Upcoming" | "Completed"
-  >("Active");
+    "All" | "Today" | "Tomorrow" | "Overdue" | "Upcoming"
+  >("All");
 
   const [selectedStaff, setSelectedStaff] = useState<string>("All");
   const [sortBy, setSortBy] = useState<"upcoming" | "newest" | "oldest">("upcoming");
@@ -49,13 +49,14 @@ export default function FollowUpsPage() {
   const [newTime, setNewTime] = useState("11:00 AM");
   const [rescheduleRemarks, setRescheduleRemarks] = useState("");
 
-  // 1 Number = 1 Row: deduplicate follow-ups by 10-digit phone (prefer active/pending over Completed, newest first)
+  // 1 Number = 1 Row, Active Only: hide Completed follow-ups completely from the Follow-ups page
   const scopedFollowUps = useMemo(() => {
-    const roleFiltered = isSupervisor
+    const roleFiltered = (isSupervisor
       ? followUps
       : followUps.filter((f) =>
           (f.assignedCaller || "").toLowerCase().includes((currentUser?.name || "Muthumeena").toLowerCase())
-        );
+        )
+    ).filter((f) => f.status !== "Completed");
 
     const byKey = new Map<string, FollowUpTask>();
     for (const f of roleFiltered) {
@@ -66,37 +67,27 @@ export default function FollowUpsPage() {
         byKey.set(key, f);
         continue;
       }
-      const existingActive = existing.status !== "Completed";
-      const curActive = f.status !== "Completed";
-      if (!existingActive && curActive) {
+      const exTime = new Date(existing.lastContacted || existing.followUpDate || 0).getTime() || 0;
+      const curTime = new Date(f.lastContacted || f.followUpDate || 0).getTime() || 0;
+      if (curTime >= exTime) {
         byKey.set(key, f);
-      } else if (existingActive === curActive) {
-        const exTime = new Date(existing.lastContacted || existing.followUpDate || 0).getTime() || 0;
-        const curTime = new Date(f.lastContacted || f.followUpDate || 0).getTime() || 0;
-        if (curTime >= exTime) {
-          byKey.set(key, f);
-        }
       }
     }
     return Array.from(byKey.values());
   }, [followUps, isSupervisor, currentUser?.name]);
 
-  // Counts for tabs
+  // Counts for tabs (Active Pending Only)
   const allCount = scopedFollowUps.length;
-  const activeCount = scopedFollowUps.filter((f) => f.status !== "Completed").length;
   const todayCount = scopedFollowUps.filter((f) => f.status === "Today").length;
   const tomorrowCount = scopedFollowUps.filter((f) => f.status === "Tomorrow").length;
   const overdueCount = scopedFollowUps.filter((f) => f.status === "Overdue").length;
   const upcomingCount = scopedFollowUps.filter((f) => f.status === "Upcoming").length;
-  const completedCount = scopedFollowUps.filter((f) => f.status === "Completed").length;
 
   // Filter tasks by Tab, Staff, and Search Query
   const filteredTasks = useMemo(() => {
     return scopedFollowUps.filter((f) => {
       // 1. Tab Status Filter
-      if (activeTab === "Active") {
-        if (f.status === "Completed") return false;
-      } else if (activeTab !== "All" && f.status !== activeTab) {
+      if (activeTab !== "All" && f.status !== activeTab) {
         return false;
       }
 
@@ -228,13 +219,11 @@ export default function FollowUpsPage() {
       {/* 1. Date Status Tabs */}
       <div className="bg-white rounded-2xl p-2 border border-slate-200/90 shadow-soft flex flex-wrap gap-2">
         {[
-          { id: "Active", label: "Active Pending", count: activeCount, color: "text-amber-700 bg-amber-50 font-bold" },
+          { id: "All", label: "All Active Follow-ups", count: allCount, color: "text-amber-700 bg-amber-50 font-bold" },
           { id: "Today", label: "Today's Follow-ups", count: todayCount, color: "text-amber-700 bg-amber-50" },
           { id: "Tomorrow", label: "Tomorrow", count: tomorrowCount, color: "text-blue-700 bg-blue-50" },
           { id: "Overdue", label: "Overdue Tasks", count: overdueCount, color: "text-rose-700 bg-rose-50 font-bold" },
           { id: "Upcoming", label: "Upcoming", count: upcomingCount, color: "text-purple-700 bg-purple-50" },
-          { id: "Completed", label: "Completed", count: completedCount, color: "text-emerald-700 bg-emerald-50" },
-          { id: "All", label: "All", count: allCount, color: "text-slate-700 bg-slate-100" },
         ].map((tab) => (
           <button
             key={tab.id}
