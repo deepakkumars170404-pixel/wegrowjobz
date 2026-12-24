@@ -126,6 +126,16 @@ export default function TeamPerformancePage() {
     return Math.max(0, nowTick - startMs);
   };
 
+  const getLatestOutSession = (sessions: any[]) => {
+    const outSessions = sessions.filter((s) => s.status === "Punched Out" || Boolean(s.logout_time));
+    if (outSessions.length === 0) return null;
+    return outSessions.reduce((best, cur) => {
+      const bestTs = Number(best.punch_out_timestamp || 0);
+      const curTs = Number(cur.punch_out_timestamp || 0);
+      return curTs > bestTs ? cur : best;
+    }, outSessions[0]);
+  };
+
   const getTotalWorkDuration = (sessions: any[], caller: any, isOut: boolean, isPunched: boolean, forToday = true): string => {
     if (sessions.length > 0) {
       const totalMs = sessions.reduce((acc, s) => acc + getSessionDurationMs(s), 0);
@@ -434,22 +444,24 @@ export default function TeamPerformancePage() {
                             const sessions = isViewingToday
                               ? (liveAttMap[String(caller.name || "").toLowerCase().trim()] || [])
                               : [];
-                            const att = sessions.length > 0 ? sessions[sessions.length - 1] : null;
-                            const isOut = att ? (att.status === "Punched Out" || Boolean(att.logout_time)) : false;
-                            const isPunched = att ? !isOut : caller.isPunchedIn === true;
+                            const firstAtt = sessions.length > 0 ? sessions[0] : null;
+                            const activeSession = sessions.find((s) => s.status !== "Punched Out" && !s.logout_time) || null;
+                            const outAtt = getLatestOutSession(sessions);
+                            const isPunched = sessions.length > 0 ? Boolean(activeSession) : caller.isPunchedIn === true;
+                            const isOut = sessions.length > 0 ? !isPunched && Boolean(outAtt) : false;
                             const dur = getTotalWorkDuration(sessions, caller, isOut, isPunched, true);
                             const sessBadge = sessions.length > 1 ? ` (${sessions.length}x)` : "";
-                            if (isPunched && (att?.login_time || caller.punchInTime)) {
+                            if (isPunched && (firstAtt?.login_time || activeSession?.login_time || caller.punchInTime)) {
                               return (
                                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-blue-50 text-blue-800 border border-blue-200 block w-fit">
-                                  🟢 In: {att?.login_time || caller.punchInTime} • {dur}{sessBadge}
+                                  🟢 In: {firstAtt?.login_time || activeSession?.login_time || caller.punchInTime} • {dur}{sessBadge}
                                 </span>
                               );
                             }
                             if (isOut || caller.punchOutTime) {
                               return (
                                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200 block w-fit">
-                                  ⚪ Out: {att?.logout_time || caller.punchOutTime} ({dur}){sessBadge}
+                                  ⚪ Out: {outAtt?.logout_time || caller.punchOutTime} ({dur}){sessBadge}
                                 </span>
                               );
                             }
@@ -597,14 +609,15 @@ export default function TeamPerformancePage() {
             {visibleCallers.map((caller) => {
               const sessions = liveAttMap[String(caller.name || "").toLowerCase().trim()] || [];
               const firstAtt = sessions.length > 0 ? sessions[0] : null;
-              const att = sessions.length > 0 ? sessions[sessions.length - 1] : null;
-              const isOut = att ? (att.status === "Punched Out" || Boolean(att.logout_time)) : false;
-              const isPunched = att ? !isOut : (isViewingToday && caller.isPunchedIn === true);
+              const activeSession = sessions.find((s) => s.status !== "Punched Out" && !s.logout_time) || null;
+              const outAtt = getLatestOutSession(sessions);
+              const att = activeSession || outAtt || (sessions.length > 0 ? sessions[sessions.length - 1] : null);
+              const isPunched = sessions.length > 0 ? Boolean(activeSession) : (isViewingToday && caller.isPunchedIn === true);
+              const isOut = sessions.length > 0 ? !isPunched && Boolean(outAtt) : false;
               const punchIn = firstAtt?.login_time || (isViewingToday ? caller.punchInTime : null) || "Not Punched In";
-              const punchOut =
-                att?.logout_time ||
-                (isViewingToday ? caller.punchOutTime : null) ||
-                (isPunched ? (isViewingToday ? "Active on Floor" : "No Punch Out") : "—");
+              const punchOut = isPunched
+                ? (isViewingToday ? "Active on Floor" : "No Punch Out")
+                : (outAtt?.logout_time || (isViewingToday ? caller.punchOutTime : null) || "—");
               const workHours = getTotalWorkDuration(sessions, caller, isOut, isPunched, isViewingToday);
 
               return (
