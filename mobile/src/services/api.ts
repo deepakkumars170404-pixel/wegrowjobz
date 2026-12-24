@@ -19,9 +19,15 @@ export const ApiService = {
     const activeMode = await StorageService.getAppMode();
     const settings = await StorageService.getSettings();
     if (activeMode === "jobz") {
-      const url = settings.jobzServerUrl || "https://wegrowjobz.vercel.app";
-      if (!url || url.includes("wegrowcrm.vercel.app") || url.includes("192.168.1.41")) {
-        return "https://wegrowjobz.vercel.app";
+      const url = settings.jobzServerUrl || "https://crm-jobz-backend.vercel.app";
+      if (
+        !url ||
+        url.includes("wegrowjobz.vercel.app") ||
+        url.includes("wegrowcrm.vercel.app") ||
+        url.includes("192.168.1.41") ||
+        url.includes("192.168.29.60")
+      ) {
+        return "https://crm-jobz-backend.vercel.app";
       }
       return url.endsWith("/") ? url.slice(0, -1) : url;
     }
@@ -519,7 +525,7 @@ export const ApiService = {
       };
 
       const baseUrl = await ApiService.getBaseUrl();
-      const targetUrl = baseUrl ? `${baseUrl}/api/attendance` : "https://wegrowjobz.vercel.app/api/attendance";
+      const targetUrl = baseUrl ? `${baseUrl}/api/attendance` : "https://crm-jobz-backend.vercel.app/api/attendance";
       const res = await fetchWithTimeout(
         targetUrl,
         {

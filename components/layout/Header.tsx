@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { useCRM } from "@/context/CRMContext";
 import { getISTDate } from "@/lib/ist";
+import { backendUrl } from "@/lib/backendUrl";
 import { SecurityPinModal } from "@/components/shared/SecurityPinModal";
 import { UserProfileModal } from "@/components/shared/UserProfileModal";
 import { AppUser } from "@/types";
@@ -81,7 +82,7 @@ export const Header: React.FC<HeaderProps> = ({
       return;
     }
     try {
-      const res = await fetch(`/api/attendance?date=${getISTDate()}`, { cache: "no-store" });
+      const res = await fetch(backendUrl(`/api/attendance?date=${getISTDate()}`), { cache: "no-store" });
       const data = await res.json();
       if (data?.success && Array.isArray(data.records)) {
         const mine = data.records
@@ -129,7 +130,7 @@ export const Header: React.FC<HeaderProps> = ({
             punchInTimestamp: nowMs,
           };
 
-      const res = await fetch("/api/attendance", {
+      const res = await fetch(backendUrl("/api/attendance"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),

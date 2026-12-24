@@ -17,6 +17,7 @@ import { WEGROW_STAFF_MEMBERS } from "@/types";
 import { parseGoogleSheetCSV, ParsedLeadRow } from "@/lib/sheetParser";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import { getISTDate } from "@/lib/ist";
+import { backendUrl } from "@/lib/backendUrl";
 import { LEAD_CATEGORIES, LeadCategory, applyCategoryTag } from "@/lib/leadCategory";
 
 interface UniversalImportModalProps {
@@ -49,7 +50,7 @@ export function UniversalImportModal({ isOpen, onClose }: UniversalImportModalPr
     setFetchedLeads([]);
 
     try {
-      const res = await fetch("/api/import-sheet", {
+      const res = await fetch(backendUrl("/api/import-sheet"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ url: googleSheetUrl.trim() }),

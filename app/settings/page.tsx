@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import { backendUrl } from "@/lib/backendUrl";
 import {
   Settings,
   Building2,
@@ -181,7 +182,7 @@ export default function SettingsPage() {
       const storedStages = localStorage.getItem("wegrow_custom_pipeline_stages");
       if (storedStages) setPipelineStages(JSON.parse(storedStages));
     } catch {}
-    fetch("/api/form-config", { cache: "no-store" })
+    fetch(backendUrl("/api/form-config"), { cache: "no-store" })
       .then((r) => r.json())
       .then((res) => {
         if (res?.success && res?.config) {
@@ -233,7 +234,7 @@ export default function SettingsPage() {
         options: f.options,
         enabled: f.enabled,
       }));
-    fetch("/api/form-config", {
+    fetch(backendUrl("/api/form-config"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({

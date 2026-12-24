@@ -20,9 +20,9 @@ const KEYS = {
 };
 
 export const DEFAULT_SETTINGS: AppSettings = {
-  crmServerUrl: "https://wegrowjobz.vercel.app",
+  crmServerUrl: "https://crm-jobz-backend.vercel.app",
   admissionServerUrl: "https://wegrowcrm.vercel.app",
-  jobzServerUrl: "https://wegrowjobz.vercel.app",
+  jobzServerUrl: "https://crm-jobz-backend.vercel.app",
   callerName: "Muthumeena",
   autoPopupDisposition: true,
   strictSafetyBlock: true,
@@ -60,7 +60,7 @@ export const StorageService = {
     const targetUrl =
       mode === "admission"
         ? (settings.admissionServerUrl || "https://wegrowcrm.vercel.app")
-        : (settings.jobzServerUrl || "http://192.168.1.41:3001");
+        : (settings.jobzServerUrl || "https://crm-jobz-backend.vercel.app");
 
     await StorageService.saveSettings({
       activeAppMode: mode,

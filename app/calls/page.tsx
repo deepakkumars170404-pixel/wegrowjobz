@@ -23,6 +23,7 @@ import {
 import { UniversalImportModal } from "@/components/leads/UniversalImportModal";
 import { useCRM } from "@/context/CRMContext";
 import { getISTDate } from "@/lib/ist";
+import { backendUrl } from "@/lib/backendUrl";
 import { CallRecord, WEGROW_STAFF_MEMBERS } from "@/types";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import { downloadStyledExcelReport, downloadWeeklyStaffExcelReport } from "@/lib/excelExport";
@@ -415,7 +416,7 @@ export default function CallManagementPage() {
     const fromDate = period === "monthly" ? `${toDate.slice(0, 7)}-01` : getISTDate(undefined, -6);
     let attRecords: any[] = [];
     try {
-      const res = await fetch("/api/attendance", { cache: "no-store" });
+      const res = await fetch(backendUrl("/api/attendance"), { cache: "no-store" });
       const json = await res.json();
       if (json?.success && Array.isArray(json.records)) {
         attRecords = json.records.filter((r: any) => {

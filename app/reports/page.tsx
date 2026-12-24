@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo } from "react";
+import { backendUrl } from "@/lib/backendUrl";
 import {
   BarChart3,
   Download,
@@ -78,7 +79,7 @@ export default function ReportsPage() {
     try {
       let attRecords: any[] = [];
       try {
-        const res = await fetch("/api/attendance", { cache: "no-store" });
+        const res = await fetch(backendUrl("/api/attendance"), { cache: "no-store" });
         const json = await res.json();
         if (json?.success && Array.isArray(json.records)) {
           attRecords = json.records.filter((r: any) => {
@@ -311,7 +312,7 @@ export default function ReportsPage() {
     const loadAttendance = async () => {
       setAttendanceLoading(true);
       try {
-        const res = await fetch("/api/attendance", { cache: "no-store" });
+        const res = await fetch(backendUrl("/api/attendance"), { cache: "no-store" });
         const json = await res.json();
         if (json?.success && Array.isArray(json.records)) {
           setAttendanceRows(json.records);

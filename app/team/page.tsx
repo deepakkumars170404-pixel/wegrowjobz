@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useRef } from "react";
+import { backendUrl } from "@/lib/backendUrl";
 import {
   Trophy,
   Medal,
@@ -157,7 +158,7 @@ export default function TeamPerformancePage() {
         setAttLoading(true);
         setLiveAttMap({});
       }
-      fetch(`/api/attendance?date=${encodeURIComponent(targetDate)}`, { cache: "no-store" })
+      fetch(backendUrl(`/api/attendance?date=${encodeURIComponent(targetDate)}`), { cache: "no-store" })
         .then((r) => r.json())
         .then((res) => {
           if (cancelled) return;
@@ -673,7 +674,7 @@ export default function TeamPerformancePage() {
                                   status: "Punched In",
                                   punchInTimestamp: nowMs,
                                 };
-                            const r = await fetch("/api/attendance", {
+                            const r = await fetch(backendUrl("/api/attendance"), {
                               method: "POST",
                               headers: { "Content-Type": "application/json" },
                               body: JSON.stringify(payload),
@@ -681,7 +682,7 @@ export default function TeamPerformancePage() {
                             const j = await r.json();
                             if (j?.success) {
                               window.dispatchEvent(new Event("wegrow-attendance-updated"));
-                              const fresh = await fetch(`/api/attendance?date=${today}`, { cache: "no-store" }).then((x) => x.json());
+                              const fresh = await fetch(backendUrl(`/api/attendance?date=${today}`), { cache: "no-store" }).then((x) => x.json());
                               if (fresh?.success && Array.isArray(fresh.records)) {
                                 const map: Record<string, any[]> = {};
                                 fresh.records.forEach((rec: any) => {
