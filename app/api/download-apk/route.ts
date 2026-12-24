@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import fs from "fs";
 import path from "path";
 
+export const dynamic = "force-dynamic";
+
 export async function GET() {
   let apkPath = path.resolve(process.cwd(), "WegrowJobz.apk");
   if (!fs.existsSync(apkPath)) {
