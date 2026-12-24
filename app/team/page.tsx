@@ -75,7 +75,10 @@ export default function TeamPerformancePage() {
   // Live Attendance Sessions Map from /api/attendance (supports Today, Yesterday, or any specific date)
   const [attDateFilter, setAttDateFilter] = useState<string>(() => getISTDate());
   const [liveAttMap, setLiveAttMap] = useState<Record<string, any[]>>({});
+  const [attLoading, setAttLoading] = useState<boolean>(false);
   const [nowTick, setNowTick] = useState<number>(() => Date.now());
+  const todayIST = getISTDate();
+  const isViewingToday = attDateFilter === todayIST;
 
   React.useEffect(() => {
     const tickTimer = setInterval(() => setNowTick(Date.now()), 10000);
@@ -123,23 +126,31 @@ export default function TeamPerformancePage() {
     return Math.max(0, nowTick - startMs);
   };
 
-  const getTotalWorkDuration = (sessions: any[], caller: any, isOut: boolean, isPunched: boolean): string => {
+  const getTotalWorkDuration = (sessions: any[], caller: any, isOut: boolean, isPunched: boolean, forToday = true): string => {
     if (sessions.length > 0) {
       const totalMs = sessions.reduce((acc, s) => acc + getSessionDurationMs(s), 0);
       if (totalMs > 0) return formatDurationMs(totalMs);
       const latest = sessions[sessions.length - 1];
       if (latest?.working_hours_formatted) return latest.working_hours_formatted;
+      return forToday && isPunched ? "Active" : "0h 0m";
     }
+    if (!forToday) return "0h 0m";
     if (caller?.workingHours) return caller.workingHours;
     return isPunched ? "Active" : "0h 0m";
   };
 
   React.useEffect(() => {
-    const fetchAttForDate = () => {
+    let cancelled = false;
+    const fetchAttForDate = (showLoader = false) => {
       const targetDate = attDateFilter || getISTDate();
-      fetch(`/api/attendance?date=${targetDate}`, { cache: "no-store" })
+      if (showLoader) {
+        setAttLoading(true);
+        setLiveAttMap({});
+      }
+      fetch(`/api/attendance?date=${encodeURIComponent(targetDate)}`, { cache: "no-store" })
         .then((r) => r.json())
         .then((res) => {
+          if (cancelled) return;
           if (res?.success && Array.isArray(res.records)) {
             const map: Record<string, any[]> = {};
             res.records.forEach((rec: any) => {
@@ -160,14 +171,22 @@ export default function TeamPerformancePage() {
             setLiveAttMap({});
           }
         })
-        .catch(() => {});
+        .catch(() => {
+          if (!cancelled) setLiveAttMap({});
+        })
+        .finally(() => {
+          if (!cancelled) setAttLoading(false);
+        });
     };
-    fetchAttForDate();
+    fetchAttForDate(true);
     const timer = setInterval(() => {
       if (typeof document !== "undefined" && document.hidden) return;
-      fetchAttForDate();
+      fetchAttForDate(false);
     }, 60000);
-    return () => clearInterval(timer);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
   }, [attDateFilter]);
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -412,11 +431,13 @@ export default function TeamPerformancePage() {
                           </span>
 
                           {(() => {
-                            const sessions = liveAttMap[String(caller.name || "").toLowerCase().trim()] || [];
+                            const sessions = isViewingToday
+                              ? (liveAttMap[String(caller.name || "").toLowerCase().trim()] || [])
+                              : [];
                             const att = sessions.length > 0 ? sessions[sessions.length - 1] : null;
                             const isOut = att ? (att.status === "Punched Out" || Boolean(att.logout_time)) : false;
                             const isPunched = att ? !isOut : caller.isPunchedIn === true;
-                            const dur = getTotalWorkDuration(sessions, caller, isOut, isPunched);
+                            const dur = getTotalWorkDuration(sessions, caller, isOut, isPunched, true);
                             const sessBadge = sessions.length > 1 ? ` (${sessions.length}x)` : "";
                             if (isPunched && (att?.login_time || caller.punchInTime)) {
                               return (
@@ -567,16 +588,24 @@ export default function TeamPerformancePage() {
             </div>
           </div>
 
+          {attLoading ? (
+            <div className="py-10 text-center text-xs font-semibold text-slate-500">
+              Loading attendance for {attDateFilter}...
+            </div>
+          ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {visibleCallers.map((caller) => {
               const sessions = liveAttMap[String(caller.name || "").toLowerCase().trim()] || [];
               const firstAtt = sessions.length > 0 ? sessions[0] : null;
               const att = sessions.length > 0 ? sessions[sessions.length - 1] : null;
               const isOut = att ? (att.status === "Punched Out" || Boolean(att.logout_time)) : false;
-              const isPunched = att ? !isOut : caller.isPunchedIn === true;
-              const punchIn = firstAtt?.login_time || caller.punchInTime || "Not Punched In";
-              const punchOut = att?.logout_time || caller.punchOutTime || (isPunched ? "Active on Floor" : "—");
-              const workHours = getTotalWorkDuration(sessions, caller, isOut, isPunched);
+              const isPunched = att ? !isOut : (isViewingToday && caller.isPunchedIn === true);
+              const punchIn = firstAtt?.login_time || (isViewingToday ? caller.punchInTime : null) || "Not Punched In";
+              const punchOut =
+                att?.logout_time ||
+                (isViewingToday ? caller.punchOutTime : null) ||
+                (isPunched ? (isViewingToday ? "Active on Floor" : "No Punch Out") : "—");
+              const workHours = getTotalWorkDuration(sessions, caller, isOut, isPunched, isViewingToday);
 
               return (
                 <div
@@ -594,12 +623,20 @@ export default function TeamPerformancePage() {
                     <div className="flex items-center gap-1.5">
                       <span
                         className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                          isPunched
+                          isPunched && isViewingToday
                             ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
+                            : isPunched && !isViewingToday
+                            ? "bg-amber-100 text-amber-800 border border-amber-200"
                             : "bg-slate-200 text-slate-700"
                         }`}
                       >
-                        {isPunched ? "🟢 Online" : isOut || caller.punchOutTime ? "⚪ Punched Out" : "⚪ Not Punched In"}
+                        {isPunched
+                          ? isViewingToday
+                            ? "🟢 Online"
+                            : "⚠️ No Punch Out"
+                          : isOut || (isViewingToday && caller.punchOutTime)
+                          ? "⚪ Punched Out"
+                          : "⚪ Not Punched In"}
                       </span>
                       {attDateFilter === getISTDate() && (
                         <button
@@ -677,7 +714,7 @@ export default function TeamPerformancePage() {
                   {sessions.length > 0 && (
                     <div className="bg-white p-2.5 rounded-xl border border-slate-200 space-y-1">
                       <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
-                        Today&apos;s Punch Sessions ({sessions.length})
+                        {isViewingToday ? "Today's" : attDateFilter} Punch Sessions ({sessions.length})
                       </span>
                       {sessions.map((s: any, idx: number) => {
                         const sOut = s.status === "Punched Out" || Boolean(s.logout_time);
@@ -685,7 +722,7 @@ export default function TeamPerformancePage() {
                         return (
                           <div key={s.id || idx} className="flex items-center justify-between text-[10px] text-slate-700 border-t border-slate-100 pt-1">
                             <span className="font-semibold">
-                              #{idx + 1} {s.login_time || "—"} → {sOut ? (s.logout_time || "Out") : "🟢 Active"}
+                              #{idx + 1} {s.login_time || "—"} → {sOut ? (s.logout_time || "Out") : (isViewingToday ? "🟢 Active" : "⚠️ No Out")}
                             </span>
                             <span className="font-mono font-bold text-slate-600">{sDur}</span>
                           </div>
@@ -697,6 +734,7 @@ export default function TeamPerformancePage() {
               );
             })}
           </div>
+          )}
         </div>
       )}
 
