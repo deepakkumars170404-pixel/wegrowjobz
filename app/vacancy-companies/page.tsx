@@ -96,6 +96,15 @@ export default function VacancyCompaniesPage() {
       });
       if (pType !== "recruiter" && !rem.includes("[vacancy tick]") && st !== "requirement open") continue;
 
+      const isGenericName = (n?: string) =>
+        !n || /^(call:|incoming:|job candidate|incoming candidate|candidate|unknown|company \/ hr)/i.test(String(n).trim());
+      const resolvedName =
+        (!isGenericName(cForm?.student_name) ? cForm?.student_name : "") ||
+        (!isGenericName(l.studentName) ? l.studentName : "") ||
+        l.studentName ||
+        cForm?.student_name ||
+        p10;
+
       seen.add(p10);
       const rawRole = (cForm?.course_interested || l.courseInterested || "").trim();
       const role = !rawRole || /^(office sim call|general enquiry|job candidate)$/i.test(rawRole) ? "Open Requirement" : rawRole;
@@ -104,7 +113,7 @@ export default function VacancyCompaniesPage() {
 
       list.push({
         id: l.id,
-        name: l.studentName || cForm?.student_name || p10,
+        name: resolvedName,
         phone: p10,
         role,
         qualification: qual,
