@@ -84,12 +84,8 @@ export const SettingsScreen: React.FC = () => {
       // Also sync updated password to server /api/staff if connected
       try {
         const baseUrl = await ApiService.getBaseUrl();
-        const candidateUrls = [
-          baseUrl ? `${baseUrl}/api/staff` : "",
-          "http://192.168.29.60:3001/api/staff",
-        ].filter(Boolean);
-        for (const url of candidateUrls) {
-          fetch(url, {
+        if (baseUrl) {
+          fetch(`${baseUrl}/api/staff`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ name: callerName.trim(), password: currentPin.trim() }),

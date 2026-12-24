@@ -114,8 +114,8 @@ android {
         applicationId 'com.wegrow.jobz'
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 24
-        versionName "1.0.24"
+        versionCode 25
+        versionName "1.0.25"
     }
     signingConfigs {
         debug {

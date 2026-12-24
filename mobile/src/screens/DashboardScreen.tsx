@@ -32,7 +32,6 @@ import {
 import { THEME } from "../constants/theme";
 import { CallRecord, WEGROW_STAFF_MEMBERS } from "../types";
 import { ApiService } from "../services/api";
-import { supabaseMobile, isSupabaseReady } from "../services/supabase";
 import { TelephonyService } from "../services/telephony";
 import { StorageService } from "../services/storage";
 import { ExportService } from "../services/exportService";
@@ -285,51 +284,18 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({ onAddManualCal
       )
     );
 
-    if (isSupabaseReady() && supabaseMobile) {
-      try {
-        await supabaseMobile
-          .from("jobz_calls")
-          .update({ mindset: nextMindset, remarks: updatedRemarks })
-          .eq("id", item.id);
-
-        const p10 = String(item.phone || item.studentPhone || "").replace(/\D/g, "").slice(-10);
-        if (p10.length === 10) {
-          const { data: foundLeads } = await supabaseMobile
-            .from("jobz_leads")
-            .select("id")
-            .ilike("phone", `%${p10}`)
-            .limit(1);
-
-          if (foundLeads && foundLeads.length > 0) {
-            const leadRow = foundLeads[0];
-            await supabaseMobile
-              .from("jobz_leads")
-              .update({
-                status: nextTicked ? "Requirement Open" : "Interested",
-                stage: nextTicked ? "Requirement Open" : "Interested",
-                updated_at: new Date().toISOString(),
-              })
-              .eq("id", leadRow.id);
-          } else if (nextTicked) {
-            await supabaseMobile.from("jobz_leads").insert([
-              {
-                id: `lead-vac-${Date.now()}`,
-                student_name: item.studentName || "Company / HR",
-                phone: p10,
-                course_interested: item.courseInterested || item.preferredDomain || "Vacancy Open",
-                status: "Requirement Open",
-                stage: "Requirement Open",
-                assigned_caller: item.callerName || "Staff",
-                qualification: item.qualification || null,
-                enquiry_date: item.callDate || getISTDate(),
-              },
-            ]);
-          }
-        }
-      } catch (err) {
-        console.warn("Vacancy tick sync failed:", err);
-      }
-    }
+    await ApiService.toggleVacancyTick({
+      callId: item.id,
+      phone: item.phone || item.studentPhone || "",
+      studentName: item.studentName || "Company / HR",
+      courseInterested: item.courseInterested || item.preferredDomain || "Vacancy Open",
+      callerName: item.callerName || "Staff",
+      qualification: item.qualification || undefined,
+      callDate: item.callDate || getISTDate(),
+      nextTicked,
+      updatedRemarks,
+      nextMindset,
+    });
   };
 
   // Top Executive KPI Calculations

@@ -108,12 +108,13 @@ export const StaffSelectModal: React.FC<StaffSelectModalProps> = ({
     // Best-effort sync back to server so Web CRM stays aligned
     try {
       const baseUrl = await ApiService.getBaseUrl();
-      const targetUrl = baseUrl ? `${baseUrl}/api/staff` : "http://192.168.29.60:3001/api/staff";
-      fetch(targetUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, password: "1234", role: "Telecalling Executive" }),
-      }).catch(() => {});
+      if (baseUrl) {
+        fetch(`${baseUrl}/api/staff`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name, password: "1234", role: "Telecalling Executive" }),
+        }).catch(() => {});
+      }
     } catch {}
 
     Alert.alert("Enrolled", `${name} added to telecaller list! Default PIN is 1234.`);
@@ -129,12 +130,13 @@ export const StaffSelectModal: React.FC<StaffSelectModalProps> = ({
 
     try {
       const baseUrl = await ApiService.getBaseUrl();
-      const targetUrl = baseUrl ? `${baseUrl}/api/staff` : "http://192.168.29.60:3001/api/staff";
-      fetch(targetUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: selected, avatar: url }),
-      }).catch(() => {});
+      if (baseUrl) {
+        fetch(`${baseUrl}/api/staff`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name: selected, avatar: url }),
+        }).catch(() => {});
+      }
     } catch {}
 
     Alert.alert("Success", `Profile picture updated for ${selected}!`);
