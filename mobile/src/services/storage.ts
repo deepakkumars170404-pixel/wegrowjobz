@@ -275,6 +275,14 @@ export const StorageService = {
     return null;
   },
 
+  async getAttendanceForDate(dateStr: string, callerName: string): Promise<AttendanceRecord | null> {
+    try {
+      const data = await AsyncStorage.getItem(`${KEYS.ATTENDANCE}_${dateStr}_${callerName}`);
+      if (data) return JSON.parse(data);
+    } catch {}
+    return null;
+  },
+
   async punchInAttendance(callerName: string): Promise<AttendanceRecord> {
     const today = getISTDate();
     const existing = await StorageService.getTodayAttendance(callerName);

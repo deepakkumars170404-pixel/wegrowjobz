@@ -176,6 +176,11 @@ export default function App() {
           if (att) {
             await ApiService.syncAttendanceRecord(att);
           }
+          const yestStr = getISTDate(Date.now(), -1);
+          const yestAtt = await StorageService.getAttendanceForDate(yestStr, staff);
+          if (yestAtt && yestAtt.status === "Punched Out") {
+            await ApiService.syncAttendanceRecord(yestAtt);
+          }
           await ApiService.backfillTodayOfficeCallsFromDevice(staff);
         } catch {}
       };
@@ -287,18 +292,18 @@ export default function App() {
             );
 
             if (updatedAtt) {
+              // Sync Punch Out to cloud BEFORE showing Exit modal so "Close & Exit App" cannot cancel the upload
+              try {
+                await Promise.race([
+                  ApiService.syncAttendanceRecord(updatedAtt),
+                  new Promise((resolve) => setTimeout(resolve, 4000)),
+                ]);
+              } catch {}
+
               setAttendanceRecord(updatedAtt);
               setIsPunchedIn(false);
               setTodayCallsForReport(todayCalls);
               setIsPunchOutModalVisible(true);
-
-              // Sync attendance to cloud & Website API immediately (with retry)
-              const ok = await ApiService.syncAttendanceRecord(updatedAtt);
-              if (!ok) {
-                setTimeout(() => {
-                  ApiService.syncAttendanceRecord(updatedAtt).catch(() => {});
-                }, 3000);
-              }
             }
           },
         },
