@@ -148,7 +148,7 @@ export const PowerBIOwnerDashboard: React.FC = () => {
       if (cDate && clkSec !== null) {
         const pdKey = `${p}_${cDate}`;
         const list = keptByPhoneDate.get(pdKey) || [];
-        if (list.some((s) => Math.abs(s - clkSec) <= 120)) continue;
+        if (list.some((s) => Math.abs(s - clkSec) <= 5)) continue;
         list.push(clkSec);
         keptByPhoneDate.set(pdKey, list);
       }

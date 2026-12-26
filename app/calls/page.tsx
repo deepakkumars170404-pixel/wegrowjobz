@@ -225,7 +225,7 @@ export default function CallManagementPage() {
       if (cleanPhone && cleanDate && clkSec !== null) {
         const pdKey = `${cleanPhone}_${cleanDate}`;
         const list = keptByPhoneDate.get(pdKey) || [];
-        if (list.some((s) => Math.abs(s - clkSec) <= 120)) return true;
+        if (list.some((s) => Math.abs(s - clkSec) <= 5)) return true;
         list.push(clkSec);
         keptByPhoneDate.set(pdKey, list);
       } else if (cleanPhone && cleanDate && time) {
