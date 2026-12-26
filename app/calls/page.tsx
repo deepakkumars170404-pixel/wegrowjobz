@@ -202,78 +202,104 @@ export default function CallManagementPage() {
     })[] = [];
 
     const seenIds = new Set<string>();
-    const seenSignatures = new Set<string>();
+    const keptByPhoneDate = new Map<string, number[]>();
+    const seenFallbackSigs = new Set<string>();
 
-    const makeSignature = (phone?: string, date?: string, time?: string) => {
+    const parseClockSec = (time?: string) => {
+      const m = String(time || "").match(/(\d+):(\d+)(?::(\d+))?\s*(AM|PM)?/i);
+      if (!m) return null;
+      let h = parseInt(m[1], 10);
+      const min = parseInt(m[2], 10);
+      const sec = parseInt(m[3] || "0", 10);
+      const ap = (m[4] || "").toUpperCase();
+      if (ap === "PM" && h < 12) h += 12;
+      if (ap === "AM" && h === 12) h = 0;
+      return h * 3600 + min * 60 + sec;
+    };
+
+    const shouldSkipCall = (idKey: string, phone?: string, date?: string, time?: string) => {
+      if (seenIds.has(idKey)) return true;
       const cleanPhone = String(phone || "").replace(/\D/g, "").slice(-10);
       const cleanDate = String(date || "").trim();
-      const cleanTime = String(time || "").replace(/[^0-9a-zA-Z]/g, "").toLowerCase();
-      return `${cleanPhone}_${cleanDate}_${cleanTime}`;
+      const clkSec = parseClockSec(time);
+      if (cleanPhone && cleanDate && clkSec !== null) {
+        const pdKey = `${cleanPhone}_${cleanDate}`;
+        const list = keptByPhoneDate.get(pdKey) || [];
+        if (list.some((s) => Math.abs(s - clkSec) <= 120)) return true;
+        list.push(clkSec);
+        keptByPhoneDate.set(pdKey, list);
+      } else if (cleanPhone && cleanDate && time) {
+        const sig = `${cleanPhone}_${cleanDate}_${String(time).replace(/[^0-9a-zA-Z]/g, "").toLowerCase()}`;
+        if (seenFallbackSigs.has(sig)) return true;
+        seenFallbackSigs.add(sig);
+      }
+      seenIds.add(idKey);
+      return false;
     };
 
     // 1. First add direct Supabase Cloud calls (prefer manual form saves over auto-recorded duplicates)
     const sortedDirect = [...directDbCalls].sort((a, b) => {
-      const aAuto = String(a.remarks || "").includes("Auto-recorded from Office SIM") ? 1 : 0;
-      const bAuto = String(b.remarks || "").includes("Auto-recorded from Office SIM") ? 1 : 0;
+      const aAuto =
+        String(a.id || "").startsWith("CR-AUTO-") ||
+        String(a.remarks || "").includes("Auto-recorded from Office SIM")
+          ? 1
+          : 0;
+      const bAuto =
+        String(b.id || "").startsWith("CR-AUTO-") ||
+        String(b.remarks || "").includes("Auto-recorded from Office SIM")
+          ? 1
+          : 0;
       return aAuto - bAuto;
     });
 
     sortedDirect.forEach((c: any) => {
       if (isOfficeInternalNumber(c.phone || c.student_phone)) return;
       const idKey = c.id || `${c.phone}_${c.call_date}_${c.call_time}_${c.duration_seconds || 0}`;
-      const sigKey = makeSignature(c.phone, c.call_date, c.call_time || c.from_time);
+      if (shouldSkipCall(idKey, c.phone, c.call_date, c.call_time || c.from_time)) return;
 
-      if (!seenIds.has(idKey) && (!sigKey || !seenSignatures.has(sigKey))) {
-        seenIds.add(idKey);
-        if (sigKey) seenSignatures.add(sigKey);
-        list.push({
-          id: c.id,
-          leadId: c.lead_id || "",
-          studentName: c.student_name || "Candidate",
-          phone: c.phone || "",
-          studentPhone: c.phone || "",
-          callerName: c.caller_name || "Staff",
-          callDate: c.call_date,
-          callTime: c.call_time || c.from_time,
-          fromTime: c.from_time,
-          endTime: c.end_time,
-          duration: c.duration,
-          durationFormatted: c.duration_formatted,
-          durationSeconds: c.duration_seconds,
-          outcome: c.outcome || (c.duration_seconds > 0 ? "Attended Call" : "Not Attended Call"),
-          mindset: c.mindset,
-          courseInterested: c.course_interested || "",
-          studentCourse: c.course_interested || "Job Candidate",
-          qualification: c.qualification || "",
-          passedOutYear: c.passed_out_year || "",
-          collegeName: c.college_name || "",
-          remarks: c.remarks || "",
-        });
-      }
+      list.push({
+        id: c.id,
+        leadId: c.lead_id || "",
+        studentName: c.student_name || "Candidate",
+        phone: c.phone || "",
+        studentPhone: c.phone || "",
+        callerName: c.caller_name || "Staff",
+        callDate: c.call_date,
+        callTime: c.call_time || c.from_time,
+        fromTime: c.from_time,
+        endTime: c.end_time,
+        duration: c.duration,
+        durationFormatted: c.duration_formatted,
+        durationSeconds: c.duration_seconds,
+        outcome: c.outcome || (c.duration_seconds > 0 ? "Attended Call" : "Not Attended Call"),
+        mindset: c.mindset,
+        courseInterested: c.course_interested || "",
+        studentCourse: c.course_interested || "Job Candidate",
+        qualification: c.qualification || "",
+        passedOutYear: c.passed_out_year || "",
+        collegeName: c.college_name || "",
+        remarks: c.remarks || "",
+      });
     });
 
-    // 2. Also merge calls from leads (deduplicated by ID and signature)
+    // 2. Also merge calls from leads (deduplicated by ID and normalized time window)
     leads.forEach((l) => {
       if (l.callHistory) {
         l.callHistory.forEach((c) => {
           if (isOfficeInternalNumber(c.phone || l.phone)) return;
           const idKey = c.id || `${c.phone || l.phone}_${c.callDate}_${c.callTime}`;
-          const sigKey = makeSignature(c.phone || l.phone, c.callDate, c.callTime || c.fromTime);
+          if (shouldSkipCall(idKey, c.phone || l.phone, c.callDate, c.callTime || c.fromTime)) return;
 
-          if (!seenIds.has(idKey) && (!sigKey || !seenSignatures.has(sigKey))) {
-            seenIds.add(idKey);
-            if (sigKey) seenSignatures.add(sigKey);
-            list.push({
-              ...c,
-              studentName: c.studentName || l.studentName,
-              studentPhone: c.phone || l.phone,
-              studentCourse: c.courseInterested || l.courseInterested,
-              qualification: c.qualification || l.qualification || "",
-              passedOutYear: c.passedOutYear || l.passedOutYear || "",
-              collegeName: c.collegeName || l.collegeName || "",
-              leadId: l.id,
-            });
-          }
+          list.push({
+            ...c,
+            studentName: c.studentName || l.studentName,
+            studentPhone: c.phone || l.phone,
+            studentCourse: c.courseInterested || l.courseInterested,
+            qualification: c.qualification || l.qualification || "",
+            passedOutYear: c.passedOutYear || l.passedOutYear || "",
+            collegeName: c.collegeName || l.collegeName || "",
+            leadId: l.id,
+          });
         });
       }
     });

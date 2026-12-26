@@ -104,12 +104,31 @@ export const PowerBIOwnerDashboard: React.FC = () => {
 
   const muthuCalls = useMemo(() => {
     const sorted = [...calls].sort((a, b) => {
-      const aAuto = String(a.remarks || "").includes("Auto-recorded from Office SIM") ? 1 : 0;
-      const bAuto = String(b.remarks || "").includes("Auto-recorded from Office SIM") ? 1 : 0;
+      const aAuto =
+        String(a.id || "").startsWith("CR-AUTO-") ||
+        String(a.remarks || "").includes("Auto-recorded from Office SIM")
+          ? 1
+          : 0;
+      const bAuto =
+        String(b.id || "").startsWith("CR-AUTO-") ||
+        String(b.remarks || "").includes("Auto-recorded from Office SIM")
+          ? 1
+          : 0;
       return aAuto - bAuto;
     });
     const seenIds = new Set<string>();
-    const seenSigs = new Set<string>();
+    const keptByPhoneDate = new Map<string, number[]>();
+    const parseClockSec = (time?: string) => {
+      const m = String(time || "").match(/(\d+):(\d+)(?::(\d+))?\s*(AM|PM)?/i);
+      if (!m) return null;
+      let h = parseInt(m[1], 10);
+      const min = parseInt(m[2], 10);
+      const sec = parseInt(m[3] || "0", 10);
+      const ap = (m[4] || "").toUpperCase();
+      if (ap === "PM" && h < 12) h += 12;
+      if (ap === "AM" && h === 12) h = 0;
+      return h * 3600 + min * 60 + sec;
+    };
     const out: CallRow[] = [];
 
     for (const r of sorted) {
@@ -123,14 +142,18 @@ export const PowerBIOwnerDashboard: React.FC = () => {
       }
 
       const idKey = r.id || `${p}_${r.call_date}_${r.call_time}_${r.duration_seconds || 0}`;
-      const cleanTime = String(r.call_time || r.from_time || "").replace(/[^0-9a-zA-Z]/g, "").toLowerCase();
-      const sigKey = `${p}_${String(r.call_date || "").trim()}_${cleanTime}`;
-
-      if (!seenIds.has(idKey) && (!cleanTime || !seenSigs.has(sigKey))) {
-        seenIds.add(idKey);
-        if (cleanTime) seenSigs.add(sigKey);
-        out.push(r);
+      if (seenIds.has(idKey)) continue;
+      const cDate = String(r.call_date || "").trim();
+      const clkSec = parseClockSec(r.call_time || r.from_time);
+      if (cDate && clkSec !== null) {
+        const pdKey = `${p}_${cDate}`;
+        const list = keptByPhoneDate.get(pdKey) || [];
+        if (list.some((s) => Math.abs(s - clkSec) <= 120)) continue;
+        list.push(clkSec);
+        keptByPhoneDate.set(pdKey, list);
       }
+      seenIds.add(idKey);
+      out.push(r);
     }
     return out;
   }, [calls, selectedStaff]);

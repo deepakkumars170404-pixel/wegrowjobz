@@ -133,6 +133,16 @@ export const ApiService = {
     const makeCallSig = (phone?: string, date?: string, time?: string) => {
       const cleanPhone = String(phone || "").replace(/\D/g, "").slice(-10);
       const cleanDate = String(date || "").trim();
+      const m = String(time || "").match(/(\d+):(\d+)(?::(\d+))?\s*(AM|PM)?/i);
+      if (cleanPhone && cleanDate && m) {
+        let h = parseInt(m[1], 10);
+        const min = parseInt(m[2], 10);
+        const sec = parseInt(m[3] || "0", 10);
+        const ap = (m[4] || "").toUpperCase();
+        if (ap === "PM" && h < 12) h += 12;
+        if (ap === "AM" && h === 12) h = 0;
+        return `${cleanPhone}_${cleanDate}_s${h * 3600 + min * 60 + sec}`;
+      }
       const cleanTime = String(time || "").replace(/[^0-9a-zA-Z]/g, "").toLowerCase();
       return cleanPhone && cleanDate && cleanTime ? `${cleanPhone}_${cleanDate}_${cleanTime}` : "";
     };
